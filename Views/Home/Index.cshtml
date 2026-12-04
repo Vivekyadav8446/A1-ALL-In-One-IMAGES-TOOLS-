@@ -1,0 +1,530 @@
+﻿@model AllInOne.ViewModels.HomeViewModel
+@{
+    ViewData["Title"] = "Home";
+}
+
+<style>
+    /* ==================== HERO SLIDER ==================== */
+    .hero-slider {
+        position: relative;
+        border-radius: var(--radius);
+        overflow: hidden;
+        margin-bottom: 2.5rem;
+        box-shadow: var(--shadow);
+        height: 400px;
+        background: var(--surface-2);
+    }
+
+    .slide {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 1s ease-in-out;
+        background-size: cover;
+        background-position: center;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 2rem;
+    }
+
+        .slide.active {
+            opacity: 1;
+            z-index: 1;
+        }
+
+    .slide-content {
+        position: relative;
+        z-index: 2;
+    }
+
+    .btn-slider-primary {
+        background: var(--brand-gradient);
+        color: white;
+        padding: 0.85rem 2.4rem;
+        font-weight: 700;
+        font-size: 1.05rem;
+        border-radius: 50px;
+        text-decoration: none;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+    }
+
+        .btn-slider-primary:hover {
+            transform: translateY(-3px) scale(1.04);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+            color: white;
+        }
+
+    /* ==================== VISITOR COUNTER ==================== */
+    .visitor-counter {
+        padding: 1.75rem 1rem;
+        background: var(--surface-2);
+        border-radius: var(--radius);
+        margin-bottom: 2.5rem;
+    }
+
+    .counter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        max-width: 1000px;
+        margin: 0 auto;
+    }
+
+    .counter-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.25rem 1rem;
+        box-shadow: var(--shadow);
+        transition: transform 0.2s;
+        text-align: center;
+    }
+
+        .counter-box:hover {
+            transform: translateY(-2px);
+        }
+
+    .counter-icon {
+        font-size: 1.75rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .counter-number {
+        font-size: 2rem;
+        font-weight: 800;
+        color: var(--text);
+        line-height: 1.2;
+    }
+
+    .counter-label {
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 0.82rem;
+        margin-top: 0.25rem;
+    }
+
+    /* ==================== SECTION HEADINGS ==================== */
+    .section-heading {
+        font-size: 1.65rem;
+        margin: 2rem 0 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        scroll-margin-top: 110px;
+        color: var(--text);
+    }
+
+        .section-heading i {
+            color: var(--accent);
+            font-size: 1.4rem;
+        }
+
+    /* ==================== TOOL GRID ==================== */
+    .tool-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        gap: 1.25rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .tool-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.5rem;
+        box-shadow: var(--shadow);
+        transition: transform 0.2s, box-shadow 0.2s;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+
+        .tool-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(15,23,42,.1);
+        }
+
+    .tool-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        background: var(--surface-2);
+        display: grid;
+        place-items: center;
+        font-size: 1.5rem;
+        color: var(--accent);
+        margin-bottom: 0.85rem;
+    }
+
+    .tool-card h3 {
+        font-size: 1.05rem;
+        margin-bottom: 0.4rem;
+        color: var(--text);
+    }
+
+    .tool-card p {
+        color: var(--muted);
+        font-size: 0.88rem;
+        flex: 1;
+        margin-bottom: 1rem;
+        line-height: 1.5;
+    }
+
+    .tool-card .btn {
+        align-self: flex-start;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+    @@media (max-width: 900px) {
+        .hero-slider {
+            height: 280px;
+            margin-bottom: 2rem;
+        }
+
+        .counter-grid {
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.75rem;
+        }
+
+        .counter-number {
+            font-size: 1.7rem;
+        }
+
+        .counter-icon {
+            font-size: 1.5rem;
+        }
+
+        .section-heading {
+            font-size: 1.4rem;
+            margin: 1.75rem 0 0.85rem;
+        }
+
+        .tool-grid {
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 1rem;
+        }
+
+        .tool-card {
+            padding: 1.25rem;
+        }
+    }
+
+    @@media (max-width: 640px) {
+        .hero-slider {
+            height: 220px;
+            margin-bottom: 1.75rem;
+            border-radius: var(--radius-sm);
+        }
+
+        .slide {
+            padding-bottom: 1.25rem;
+        }
+
+        .btn-slider-primary {
+            padding: 0.65rem 1.5rem;
+            font-size: 0.9rem;
+        }
+
+        .visitor-counter {
+            padding: 1.25rem 0.75rem;
+            margin-bottom: 2rem;
+        }
+
+        .counter-grid {
+            grid-template-columns: 1fr;
+            gap: 0.65rem;
+        }
+
+        .counter-box {
+            padding: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            text-align: left;
+        }
+
+        .counter-icon {
+            margin-bottom: 0;
+            font-size: 1.4rem;
+        }
+
+        .counter-number {
+            font-size: 1.5rem;
+        }
+
+        .counter-label {
+            margin-top: 0;
+        }
+
+        .section-heading {
+            font-size: 1.25rem;
+        }
+
+            .section-heading i {
+                font-size: 1.1rem;
+            }
+
+        .tool-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .tool-card {
+            padding: 1.1rem;
+        }
+
+        .tool-icon {
+            width: 44px;
+            height: 44px;
+            font-size: 1.25rem;
+        }
+
+        .tool-card h3 {
+            font-size: 1rem;
+        }
+
+        .tool-card p {
+            font-size: 0.85rem;
+        }
+    }
+
+    @@media (max-width: 400px) {
+        .hero-slider {
+            height: 180px;
+        }
+
+        .btn-slider-primary {
+            padding: 0.55rem 1.2rem;
+            font-size: 0.82rem;
+        }
+    }
+</style>
+
+<!-- Hero Slider -->
+<section class="hero-slider" aria-label="Promotional banners">
+    <div class="slide active" style="background-image: url('/images/banner-1.png');">
+        <div class="slide-content">
+            <a asp-controller="Account" asp-action="Login" class="btn-slider-primary">
+                <i class="fas fa-rocket"></i> Get Started
+            </a>
+        </div>
+    </div>
+    <div class="slide" style="background-image: url('/images/banner-2.png');">
+        <div class="slide-content">
+            <a asp-controller="Account" asp-action="Login" class="btn-slider-primary">
+                <i class="fas fa-rocket"></i> Get Started
+            </a>
+        </div>
+    </div>
+    <div class="slide" style="background-image: url('/images/banner-3.png');">
+        <div class="slide-content">
+            <a asp-controller="Account" asp-action="Login" class="btn-slider-primary">
+                <i class="fas fa-rocket"></i> Get Started
+            </a>
+        </div>
+    </div>
+    <div class="slide" style="background-image: url('/images/banner-4.png');">
+        <div class="slide-content">
+            <a asp-controller="Account" asp-action="Login" class="btn-slider-primary">
+                <i class="fas fa-rocket"></i> Get Started
+            </a>
+        </div>
+    </div>
+    <div class="slide" style="background-image: url('/images/banner-5.png');">
+        <div class="slide-content">
+            <a asp-controller="Account" asp-action="Login" class="btn-slider-primary">
+                <i class="fas fa-rocket"></i> Get Started
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- Visitor Counter -->
+<section class="visitor-counter" aria-label="Website statistics">
+    <div class="counter-grid">
+        <div class="counter-box">
+            <div class="counter-icon" style="color:#f97316;"><i class="fas fa-eye"></i></div>
+            <div>
+                <div class="counter-number" id="totalVisitors" data-target="@(Model?.VisitorStats?.TotalVisitors ?? 0)">0</div>
+                <p class="counter-label">Total Visitors</p>
+            </div>
+        </div>
+        <div class="counter-box">
+            <div class="counter-icon" style="color:#eab308;"><i class="fas fa-calendar-day"></i></div>
+            <div>
+                <div class="counter-number" id="todayVisitors" data-target="@(Model?.VisitorStats?.TodayVisitors ?? 0)">0</div>
+                <p class="counter-label">Today's Visitors</p>
+            </div>
+        </div>
+        <div class="counter-box">
+            <div class="counter-icon" style="color:#06b6d4;"><i class="fas fa-wifi"></i></div>
+            <div>
+                <div class="counter-number" id="onlineVisitors" data-target="@(Model?.VisitorStats?.OnlineVisitors ?? 0)">0</div>
+                <p class="counter-label">Online Now</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Image Tools Section -->
+<h2 class="section-heading"><i class="fas fa-image"></i> Image Tools</h2>
+<div class="tool-grid">
+    <div class="tool-card">
+        <div class="tool-icon"><i class="fas fa-file-image"></i></div>
+        <h3>PDF to Image</h3>
+        <p>Convert PDF pages into JPG images. Download singly or as a ZIP file.</p>
+        <a asp-controller="PdfToImage" asp-action="Index" class="btn btn-primary">
+            <i class="fas fa-arrow-right"></i> Open tool
+        </a>
+    </div>
+    <div class="tool-card">
+        <div class="tool-icon"><i class="fas fa-id-badge"></i></div>
+        <h3>ERP Profile Image</h3>
+        <p>Resize any photo to official 35×45mm specifications at 300 or 600 DPI.</p>
+        <a asp-controller="ErpImage" asp-action="Index" class="btn btn-primary">
+            <i class="fas fa-arrow-right"></i> Open tool
+        </a>
+    </div>
+    <div class="tool-card">
+        <div class="tool-icon"><i class="fas fa-expand-arrows-alt"></i></div>
+        <h3>Image Resize</h3>
+        <p>Resize by exact dimensions or compress to a target KB size.</p>
+        <a asp-controller="ImageResize" asp-action="Index" class="btn btn-primary">
+            <i class="fas fa-arrow-right"></i> Open tool
+        </a>
+    </div>
+</div>
+
+<!-- ALL TOOLS SECTION -->
+<div id="all-tools" style="padding-top: 2rem;">
+    <h2 class="section-heading"><i class="fas fa-toolbox"></i> All Document Tools</h2>
+    <div class="tool-grid">
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-file-word"></i></div>
+            <h3>Word to PDF</h3>
+            <p>Convert Word documents to PDF (Downloadable).</p>
+            <a asp-controller="Convert" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-file-pdf"></i></div>
+            <h3>PDF to Word</h3>
+            <p>Extract Word files from PDFs (Preview only).</p>
+            <a asp-controller="Convert" asp-action="PdfToWord" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-file-excel"></i></div>
+            <h3>Excel ↔ PDF</h3>
+            <p>Convert spreadsheets to PDF or extract PDF tables to Excel.</p>
+            <a asp-controller="ExcelPdf" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-file-powerpoint"></i></div>
+            <h3>PPT ↔ PDF</h3>
+            <p>Convert PowerPoint presentations to PDF or PDFs to PowerPoint.</p>
+            <a asp-controller="PptPdf" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-images"></i></div>
+            <h3>Image to PDF</h3>
+            <p>Combine multiple JPGs or PNGs into a single PDF document.</p>
+            <a asp-controller="ImageToPdf" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-compress-alt"></i></div>
+            <h3>PDF Resize</h3>
+            <p>Scale pages by percent or compress to a target KB size.</p>
+            <a asp-controller="PdfResize" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-file-contract"></i></div>
+            <h3>Word Resize</h3>
+            <p>Compress a .docx file toward a chosen target size in KB.</p>
+            <a asp-controller="WordResize" asp-action="Index" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> Open tool
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- FEATURES SECTION -->
+<div id="features" style="padding-top: 3rem; padding-bottom: 2rem;">
+    <h2 class="section-heading"><i class="fas fa-star"></i> Why Choose ALL In One?</h2>
+    <div class="tool-grid">
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-shield-alt"></i></div>
+            <h3>Secure & Private</h3>
+            <p>Your files are processed securely on our servers. We never share your documents or images with third parties.</p>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-bolt"></i></div>
+            <h3>Lightning Fast</h3>
+            <p>Our servers are highly optimized to convert, resize, and compress your files in seconds without slowing down.</p>
+        </div>
+        <div class="tool-card">
+            <div class="tool-icon"><i class="fas fa-gem"></i></div>
+            <h3>High Quality</h3>
+            <p>Sign up for a free account to unlock high-quality, uncompressed downloads for all your converted documents.</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            let currentSlide = 0;
+            const slides = document.querySelectorAll('.slide');
+            const totalSlides = slides.length;
+
+            function nextSlide() {
+                if (!totalSlides) return;
+                slides[currentSlide].classList.remove('active');
+                currentSlide = (currentSlide + 1) % totalSlides;
+                slides[currentSlide].classList.add('active');
+            }
+
+            if (totalSlides > 1) {
+                setInterval(nextSlide, 5000);
+            }
+
+            document.querySelectorAll('.counter-number').forEach(function (counter) {
+                var target = parseInt(counter.getAttribute('data-target')) || 0;
+                animateCounter(counter, target);
+            });
+        });
+
+        function animateCounter(element, targetValue) {
+            var duration = 1500;
+            var startTime = performance.now();
+
+            function updateCounterValue(currentTime) {
+                var elapsed = currentTime - startTime;
+                var progress = Math.min(elapsed / duration, 1);
+                var eased = 1 - Math.pow(1 - progress, 3);
+                var current = Math.round(eased * targetValue);
+                element.textContent = current;
+                if (progress < 1) requestAnimationFrame(updateCounterValue);
+                else element.textContent = targetValue;
+            }
+
+            if (targetValue > 0) requestAnimationFrame(updateCounterValue);
+            else element.textContent = '0';
+        }
+    </script>
+}

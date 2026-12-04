@@ -1,0 +1,473 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — ALL In One</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <style>
+        /* ==================== NAVBAR ==================== */
+        .navbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-inner {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 0.75rem 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .brand-custom {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            flex-shrink: 0;
+        }
+
+        .brand-logo-img {
+            height: 46px;
+            width: auto;
+            object-fit: contain;
+            background: transparent;
+            mix-blend-mode: multiply;
+            transition: height 0.2s ease;
+        }
+
+        [data-theme="dark"] .brand-logo-img {
+            mix-blend-mode: screen;
+        }
+
+        .brand-text-stack {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.1;
+        }
+
+        .brand-title {
+            font-size: 1.35rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: var(--brand-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            white-space: nowrap;
+        }
+
+        .brand-subtitle {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #000;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-top: 2px;
+            white-space: nowrap;
+        }
+
+        [data-theme="dark"] .brand-subtitle {
+            color: #e6edf7;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.25rem;
+            flex: 1;
+            margin-left: 0.5rem;
+            align-items: center;
+        }
+
+            .nav-links a {
+                color: var(--muted);
+                font-weight: 600;
+                font-size: 0.9rem;
+                padding: 0.45rem 0.75rem;
+                border-radius: 8px;
+                transition: background 0.15s, color 0.15s;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                white-space: nowrap;
+            }
+
+                .nav-links a i {
+                    font-size: 0.85rem;
+                }
+
+                .nav-links a:hover {
+                    color: var(--text);
+                    background: var(--surface-2);
+                }
+
+                .nav-links a.dashboard-link {
+                    color: var(--accent);
+                    font-weight: 700;
+                }
+
+        .nav-auth {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        .user-chip {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.25rem 0.6rem 0.25rem 0.25rem;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 50px;
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: var(--brand-gradient);
+            color: white;
+            display: grid;
+            place-items: center;
+            font-weight: 800;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .user-name {
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: var(--text);
+            white-space: nowrap;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .btn-icon {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            font-size: 1rem;
+            color: var(--text);
+            transition: background 0.15s;
+            flex-shrink: 0;
+        }
+
+            .btn-icon:hover {
+                background: var(--border);
+            }
+
+        .nav-toggle {
+            display: none;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            cursor: pointer;
+            color: var(--text);
+            font-size: 1.1rem;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+            .nav-toggle:hover {
+                background: var(--border);
+            }
+
+        /* ==================== RESPONSIVE NAVBAR ==================== */
+        @@media (max-width: 900px) {
+            .nav-toggle {
+                display: flex;
+                order: 3;
+                margin-left: auto;
+            }
+
+            .nav-auth {
+                order: 2;
+                margin-left: auto;
+            }
+
+            .brand-custom {
+                order: 1;
+            }
+
+            .nav-auth {
+                order: 2;
+            }
+
+            .nav-toggle {
+                order: 3;
+            }
+
+            .nav-links {
+                order: 4;
+                position: absolute;
+                top: 100%;
+                left: 0;
+                right: 0;
+                background: var(--surface);
+                border-bottom: 1px solid var(--border);
+                box-shadow: var(--shadow);
+                flex-direction: column;
+                align-items: stretch;
+                gap: 0;
+                margin: 0;
+                padding: 0.5rem;
+                max-height: 0;
+                overflow: hidden;
+                opacity: 0;
+                visibility: hidden;
+                transition: max-height 0.3s ease, opacity 0.2s, visibility 0.2s;
+            }
+
+                .nav-links.open {
+                    max-height: 400px;
+                    opacity: 1;
+                    visibility: visible;
+                }
+
+                .nav-links a {
+                    width: 100%;
+                    padding: 0.75rem 1rem;
+                    font-size: 0.95rem;
+                    border-radius: 8px;
+                }
+
+            .navbar {
+                position: sticky;
+            }
+
+            .nav-inner {
+                position: relative;
+            }
+        }
+
+        @@media (max-width: 480px) {
+            .brand-logo-img {
+                height: 34px;
+            }
+
+            .brand-title {
+                font-size: 1.05rem;
+            }
+
+            .brand-subtitle {
+                font-size: 0.6rem;
+                letter-spacing: 1px;
+            }
+
+            .nav-auth .btn-primary,
+            .nav-auth .btn-ghost {
+                font-size: 0.78rem;
+                padding: 0.4rem 0.7rem;
+            }
+
+            .btn-icon,
+            .nav-toggle {
+                width: 34px;
+                height: 34px;
+                font-size: 0.9rem;
+            }
+
+            .user-name {
+                display: none;
+            }
+
+            .user-chip {
+                padding: 0.2rem;
+            }
+        }
+
+        /* ==================== SUB-NAVBAR ==================== */
+        .sub-navbar {
+            background: var(--surface-2);
+            border-bottom: 1px solid var(--border);
+            padding: 0.55rem 1rem;
+            text-align: center;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+        }
+
+            .sub-navbar span {
+                background: var(--brand-gradient);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                font-weight: 800;
+                font-size: 0.85rem;
+            }
+    </style>
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-inner">
+
+            <!-- Brand -->
+            <a class="brand-custom" asp-controller="Home" asp-action="Index">
+                <img src="~/images/logo.png" alt="Logo" class="brand-logo-img" />
+                <div class="brand-text-stack">
+                    <span class="brand-title">ALL In One</span>
+                    <span class="brand-subtitle">Images Tools</span>
+                </div>
+            </a>
+
+
+            <!-- Nav Links -->
+            <nav class="nav-links" id="navLinks">
+                <a asp-controller="Home" asp-action="Index" asp-fragment="">
+                    <i class="fas fa-home"></i> Home
+                </a>
+                <a asp-controller="Home" asp-action="Index" asp-fragment="all-tools">
+                    <i class="fas fa-toolbox"></i> Tools
+                </a>
+                <a asp-controller="Home" asp-action="Index" asp-fragment="features">
+                    <i class="fas fa-star"></i> Features
+                </a>
+
+                @if (User.Identity!.IsAuthenticated)
+                {
+                    <a asp-controller="Dashboard" asp-action="Index" class="dashboard-link">
+                        <i class="fas fa-chart-line"></i> Dashboard
+                    </a>
+                }
+            </nav>
+
+
+
+
+            <!-- Hamburger (mobile) -->
+            <button class="nav-toggle" onclick="toggleMenu()" aria-label="Toggle menu" aria-expanded="false" id="navToggleBtn">
+                <i class="fas fa-bars" id="navToggleIcon"></i>
+            </button>
+
+            <!-- Auth (right) -->
+            <div class="nav-auth">
+                <button class="btn-icon" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme">
+                    <span id="themeIcon">🌙</span>
+                </button>
+
+                @if (User.Identity!.IsAuthenticated)
+                {
+                    <div class="user-chip">
+                        <div class="user-avatar">
+                            @(User.Identity.Name?.Substring(0, 1).ToUpper())
+                        </div>
+                        <span class="user-name">
+                            @(User.Claims.FirstOrDefault(c => c.Type == "DisplayName")?.Value ?? User.Identity.Name)
+                        </span>
+                    </div>
+
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="inline">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-ghost" type="submit">
+                            <i class="fas fa-sign-out-alt"></i>
+                            <span class="hide-mobile">Logout</span>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Register" class="btn btn-primary" style="background: var(--brand-gradient); border: none;">
+                        <i class="fas fa-user-plus"></i>
+                        <span class="hide-mobile">Get Started</span>
+                    </a>
+                }
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        @RenderBody()
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="nav-inner" style="flex-direction: column; gap: 1.5rem; padding: 2rem 1.25rem;">
+            <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center;">
+                <a asp-controller="Home" asp-action="Index" style="color: var(--muted);">Home</a>
+                <a asp-controller="Home" asp-action="Index" asp-fragment="all-tools" style="color: var(--muted);">Tools</a>
+                <a asp-controller="Home" asp-action="Index" asp-fragment="features" style="color: var(--muted);">Features</a>
+                <a asp-controller="Account" asp-action="Login" style="color: var(--muted);">Login</a>
+                <a asp-controller="Account" asp-action="Register" style="color: var(--muted);">Register</a>
+            </div>
+            <div style="color: var(--muted); font-size: 0.85rem; text-align: center;">
+                © @DateTime.UtcNow.Year <strong>ALL In One</strong>. All processing is done securely server-side.
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /* Theme toggle */
+        function toggleTheme() {
+            const cur = document.documentElement.getAttribute('data-theme') || 'light';
+            const next = cur === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('site-theme', next);
+            document.getElementById('themeIcon').textContent = next === 'dark' ? '☀️' : '🌙';
+        }
+
+        /* Mobile menu toggle */
+        function toggleMenu() {
+            const links = document.getElementById('navLinks');
+            const icon = document.getElementById('navToggleIcon');
+            const btn = document.getElementById('navToggleBtn');
+            const open = links.classList.toggle('open');
+            btn.setAttribute('aria-expanded', open);
+            icon.className = open ? 'fas fa-times' : 'fas fa-bars';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const links = document.getElementById('navLinks');
+            if (links) {
+                links.querySelectorAll('a').forEach(function (a) {
+                    a.addEventListener('click', function () {
+                        if (window.innerWidth <= 900) {
+                            links.classList.remove('open');
+                            const icon = document.getElementById('navToggleIcon');
+                            const btn = document.getElementById('navToggleBtn');
+                            if (icon) icon.className = 'fas fa-bars';
+                            if (btn) btn.setAttribute('aria-expanded', 'false');
+                        }
+                    });
+                });
+            }
+
+            window.addEventListener('resize', function () {
+                if (window.innerWidth > 900) {
+                    links.classList.remove('open');
+                    const icon = document.getElementById('navToggleIcon');
+                    if (icon) icon.className = 'fas fa-bars';
+                }
+            });
+
+            const saved = localStorage.getItem('site-theme') || 'light';
+            const el = document.getElementById('themeIcon');
+            if (el) el.textContent = saved === 'dark' ? '☀️' : '🌙';
+        });
+
+        (function () {
+            const saved = localStorage.getItem('site-theme') || 'light';
+            document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
