@@ -1,0 +1,58 @@
+﻿@{ ViewData["Title"] = "PDF to Word"; }
+
+<h2>PDF to Word</h2>
+<p class="text-muted">Extract your PDF documents into Word format. (Preview only).</p>
+
+<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="ConversionType" value="pdf2word" />
+    
+    <div class="form-group">
+        <label class="form-label">PDF File</label>
+        <input type="file" name="File" class="form-control" accept=".pdf" required />
+        <small class="text-muted">Max 50 MB. Accepted: .pdf</small>
+    </div>
+    
+    <button type="submit" class="btn btn-primary">Convert to Word</button>
+</form>
+
+<div id="result" class="result-box" style="display:none;"></div>
+
+@section Scripts {
+    <script>
+        document.getElementById('toolForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const form = e.target;
+            const btn  = form.querySelector('button[type=submit]');
+            const originalText = btn.textContent;
+            btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Working…';
+
+            const fd = new FormData(form);
+            try {
+                const r = await fetch('/Convert/Convert', { method: 'POST', body: fd });
+                const d = await r.json();
+                renderResult(d);
+            } catch (err) { renderError('Network or server error.'); }
+            finally { btn.disabled = false; btn.textContent = originalText; }
+        });
+
+        function renderResult(d) {
+            const box = document.getElementById('result');
+            box.style.display = 'block';
+            if (!d.ok) { renderError(d.message || 'Failed.'); return; }
+
+            // PDF to Word is preview only
+            box.innerHTML = `
+                <div class="card">
+                    <h3>Preview Ready</h3>
+                    <p class="text-muted">${d.message}</p>
+                    <p class="text-muted" style="font-size:0.85rem">Size: ${(d.sizeBytes/1024).toFixed(1)} KB</p>
+                </div>`;
+        }
+        function renderError(msg) {
+            const box = document.getElementById('result');
+            box.style.display = 'block';
+            box.innerHTML = `<div class="alert alert-danger">${msg}</div>`;
+        }
+    </script>
+}

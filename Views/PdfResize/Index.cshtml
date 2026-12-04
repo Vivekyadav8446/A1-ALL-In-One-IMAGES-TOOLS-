@@ -1,0 +1,37 @@
+﻿@{
+    ViewData["Title"] = "PDF Resize";
+}
+
+<h2>PDF Resize</h2>
+<p class="text-muted">Scale pages by percentage, or compress to a target file size in KB.</p>
+
+@await Html.PartialAsync("_ToolForm", "PdfResize")
+
+@section FormFields {
+    <div class="form-group">
+        <label class="form-label">PDF file</label>
+        <input type="file" name="File" class="form-control" accept=".pdf" required />
+    </div>
+    <div class="form-group">
+        <label class="form-label">Resize mode</label>
+        <select id="mode" class="form-select" onchange="toggleMode()">
+            <option value="pct">By percentage</option>
+            <option value="kb">By target size (KB)</option>
+        </select>
+    </div>
+    <div id="pctBox" class="form-group">
+        <label class="form-label">Scale (%) — 10 to 200</label>
+        <input type="number" name="ScalePercent" min="10" max="200" value="50" class="form-control" />
+    </div>
+    <div id="kbBox" class="form-group" style="display:none;">
+        <label class="form-label">Target size (KB) — 10 to 50000</label>
+        <input type="number" name="TargetKb" min="10" max="50000" value="200" class="form-control" />
+    </div>
+    <script>
+        function toggleMode() {
+            const m = document.getElementById('mode').value;
+            document.getElementById('pctBox').style.display = m === 'pct' ? 'block' : 'none';
+            document.getElementById('kbBox').style.display  = m === 'kb'  ? 'block' : 'none';
+        }
+    </script>
+}

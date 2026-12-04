@@ -1,0 +1,38 @@
+﻿@model AllInOne.ViewModels.ResetPasswordViewModel
+@{
+    ViewData["Title"] = "Reset Password";
+}
+
+<div class="card card-narrow">
+    <h2>Reset Password</h2>
+    <p class="text-muted">Check your email for the 6-digit OTP.</p>
+
+    <form method="post" asp-action="VerifyOtp">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+        <input type="hidden" asp-for="Email" />
+
+        <div class="form-group">
+            <label class="form-label" asp-for="OtpCode">6-Digit OTP</label>
+            <input asp-for="OtpCode" class="form-control" maxlength="6" placeholder="000000" required style="letter-spacing: 5px; text-align: center; font-size: 1.2rem;" />
+            <span asp-validation-for="OtpCode" class="field-validation-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" asp-for="NewPassword">New Password</label>
+            <input asp-for="NewPassword" class="form-control" type="password" required />
+            <span asp-validation-for="NewPassword" class="field-validation-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" asp-for="ConfirmPassword">Confirm Password</label>
+            <input asp-for="ConfirmPassword" class="form-control" type="password" required />
+            <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%" type="submit">
+            <i class="fas fa-key"></i> Change Password
+        </button>
+    </form>
+</div>

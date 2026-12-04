@@ -1,0 +1,62 @@
+﻿@model string
+@{
+    var actionUrl = $"/{Model}/Resize";
+}
+
+<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
+    @Html.AntiForgeryToken()
+
+    @RenderSection("FormFields", required: true)
+
+    <button type="submit" class="btn btn-primary mt-2">Resize</button>
+</form>
+
+<div id="result" class="result-box" style="display:none;"></div>
+
+<script>
+    document.getElementById('toolForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const form = e.target;
+        const btn  = form.querySelector('button[type=submit]');
+        const originalText = btn.textContent;
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span>Processing…';
+
+        const fd = new FormData(form);
+
+        if (typeof beforeSubmit === 'function') beforeSubmit(fd);
+
+        try {
+            const r = await fetch('@actionUrl', { method: 'POST', body: fd });
+            const d = await r.json();
+
+            const box = document.getElementById('result');
+            box.style.display = 'block';
+
+            if (!d.ok) {
+                box.innerHTML = `<div class="alert alert-danger">${d.message || 'Failed.'}</div>`;
+            } else {
+                box.innerHTML = `
+                    <div class="card mt-3">
+                        <h3>Result ready</h3>
+                        <p class="text-muted">Size: ${(d.sizeBytes/1024).toFixed(1)} KB</p>
+                        <div class="row-actions">
+                            <a class="btn btn-success" href="/Download/Normal?fileId=${d.fileId}&ext=${d.extension}">
+                               Download ordinary (no login)</a>
+                            <a class="btn btn-warning" href="/Download/High?fileId=${d.fileId}&ext=${d.extension}">
+                               Download high quality (login required)</a>
+                        </div>
+                    </div>`;
+            }
+        } catch (err) {
+            const box = document.getElementById('result');
+            box.style.display = 'block';
+            box.innerHTML = `<div class="alert alert-danger">Network error.</div>`;
+        }
+        finally {
+            btn.disabled = false;
+            btn.textContent = originalText;
+        }
+    });
+</script>

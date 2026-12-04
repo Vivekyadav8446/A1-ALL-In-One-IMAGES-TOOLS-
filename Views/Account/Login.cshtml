@@ -1,0 +1,55 @@
+﻿@model AllInOne.ViewModels.LoginViewModel
+@{
+    ViewData["Title"] = "Login";
+}
+
+<div class="card card-narrow">
+    <h2>Welcome back</h2>
+    <p class="text-muted">Sign in to unlock high-quality downloads.</p>
+
+    <form method="post" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" novalidate>
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none")"></div>
+
+        <div class="form-group">
+            <label class="form-label" asp-for="Email">Email</label>
+            <input asp-for="Email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" />
+            <span asp-validation-for="Email" class="field-validation-error"></span>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" asp-for="Password">Password</label>
+            <input asp-for="Password" class="form-control" type="password" autocomplete="current-password" placeholder="••••••••" />
+            <span asp-validation-for="Password" class="field-validation-error"></span>
+        </div>
+
+        <div class="form-check" style="margin-bottom: 1rem;">
+            <input asp-for="RememberMe" class="form-check-input" />
+            <label class="form-check-label" asp-for="RememberMe">@Html.DisplayNameFor(m => m.RememberMe)</label>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%" type="submit">Login</button>
+    </form>
+
+    <div class="text-center mt-2 text-muted">— or —</div>
+
+    <form method="post" asp-action="ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" class="mt-1">
+        @Html.AntiForgeryToken()
+        <button class="btn btn-ghost" style="width:100%" type="submit">
+            <span style="color:#ea4335;font-weight:800">G</span>
+            Continue with Google
+        </button>
+    </form>
+
+    <p class="text-center mt-3 text-muted">
+        No account? <a asp-action="Register">Create one</a>
+    </p>
+    <div style="text-align: right; margin-top: 0.5rem;">
+        <a asp-action="ForgotPassword" class="text-muted" style="font-size: 0.85rem;">Forgot password?</a>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
