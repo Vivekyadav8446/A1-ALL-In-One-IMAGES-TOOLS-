@@ -1,0 +1,139 @@
+﻿@{
+    ViewData["Title"] = "Terms & Conditions";
+}
+
+<style>
+    .legal-page {
+        max-width: 900px;
+        margin: 1.5rem auto 3rem;
+    }
+
+    .legal-hero {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+
+    .legal-hero-icon {
+        width: 60px;
+        height: 60px;
+        margin: 0 auto 1rem;
+        border-radius: 16px;
+        background: var(--brand-gradient);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 1.5rem;
+        box-shadow: 0 8px 22px rgba(124, 58, 237, 0.28);
+    }
+
+    .legal-hero h1 {
+        font-size: clamp(1.65rem, 3vw, 2.2rem);
+        font-weight: 800;
+        margin-bottom: 0.4rem;
+        color: var(--text);
+    }
+
+    .legal-hero p {
+        color: var(--muted);
+        font-size: 0.92rem;
+    }
+
+    .legal-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg, 18px);
+        padding: 2rem 2.25rem;
+        box-shadow: var(--shadow);
+        line-height: 1.7;
+        color: var(--text);
+    }
+
+        .legal-card h2 {
+            font-size: 1.15rem;
+            font-weight: 800;
+            margin-top: 1.65rem;
+            margin-bottom: 0.55rem;
+            color: var(--accent, #7c3aed);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+            .legal-card h2:first-child {
+                margin-top: 0;
+            }
+
+        .legal-card p,
+        .legal-card li {
+            font-size: 0.95rem;
+            color: var(--text);
+            opacity: 0.9;
+        }
+
+        .legal-card ul {
+            padding-left: 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .legal-card li {
+            margin-bottom: 0.45rem;
+        }
+
+    @@media (max-width: 640px) {
+        .legal-card {
+            padding: 1.4rem 1.25rem;
+        }
+    }
+</style>
+
+<div class="legal-page">
+    <div class="legal-hero">
+        <div class="legal-hero-icon"><i class="fas fa-file-contract"></i></div>
+        <h1>Terms &amp; Conditions</h1>
+        <p>Last updated: December 2026 &bull; ALL In One — Images &amp; Doc Tools</p>
+    </div>
+
+    <div class="legal-card">
+        <h2><i class="fas fa-check-circle"></i> 1. Acceptance of Terms</h2>
+        <p>
+            By accessing or using <strong>ALL In One — Images &amp; Doc Tools</strong> (<strong>allinoneimagetools.runasp.net</strong>),
+            you agree to comply with and be bound by these Terms &amp; Conditions. If you do not agree with any part of these terms,
+            please do not use the service.
+        </p>
+
+        <h2><i class="fas fa-toolbox"></i> 2. Available Services &amp; File Limits</h2>
+        <ul>
+            <li><strong>Image Tools:</strong> AI Background Remover (transparent PNG or solid-color backdrop) and ERP Profile Photo Formatter (35 &times; 45 mm at 300 DPI or 600 DPI, 1 MB – 5 MB output), subject to a <strong>50 MB</strong> upload limit per file.</li>
+            <li><strong>Document Converters:</strong> Bi-directional conversion between Word, PDF, Excel, PowerPoint, and Images (JPG/PNG/WEBP/GIF), subject to a <strong>100 MB</strong> total upload limit.</li>
+            <li><strong>Compressors &amp; Resizers:</strong> Image, PDF, and Word size optimization tools (<strong>50 MB</strong> limit for images/Word; <strong>100 MB</strong> limit for PDFs).</li>
+            <li><strong>Temporary Availability:</strong> Converted output files remain available for download for approximately <strong>30 minutes</strong> before automatic deletion.</li>
+        </ul>
+
+        <h2><i class="fas fa-gem"></i> 3. Free (1X) &amp; Authenticated (2X High Quality) Tiers</h2>
+        <p>
+            Standard (Medium Quality / 1X) outputs are available free of charge without registration. Creating a free account
+            or signing in via Google unlocks 2X High Quality (300 DPI / high-resolution) downloads. You are responsible for
+            maintaining the confidentiality of your account credentials.
+        </p>
+
+        <h2><i class="fas fa-ban"></i> 4. Acceptable Use &amp; Ownership</h2>
+        <ul>
+            <li>You retain full ownership and intellectual property rights over all files you upload and download.</li>
+            <li>You agree not to upload malicious executables, corrupted payloads, copyrighted material you lack permission to process, or unlawful content.</li>
+            <li>Automated scraping, stress-testing, or attempting to bypass file-signature validation and upload size limits is prohibited.</li>
+        </ul>
+
+        <h2><i class="fas fa-exclamation-triangle"></i> 5. Disclaimer &amp; Limitation of Liability</h2>
+        <p>
+            All tools are provided on an "as-is" and "as-available" basis. While we strive for accurate layout, resolution,
+            and target file-size formatting, you should always keep backup copies of your original files and review output
+            documents or photos before submitting them to official portals.
+        </p>
+
+        <h2><i class="fas fa-envelope"></i> 6. Contact &amp; Updates</h2>
+        <p>
+            We may revise these Terms &amp; Conditions as new tools and features are added. For questions or support, reach
+            us at <strong>allinoneteam00@gmail.com</strong>.
+        </p>
+    </div>
+</div>

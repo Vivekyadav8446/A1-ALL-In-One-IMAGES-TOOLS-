@@ -1,5 +1,5 @@
-﻿using Aspose.Pdf;
-using Aspose.Pdf.Devices;
+﻿using PDFtoImage;
+using SkiaSharp;
 
 namespace AllInOne.Services;
 
@@ -10,18 +10,19 @@ public class PdfToImageService
     /// </summary>
     public List<byte[]> ConvertPdfToImages(Stream pdfStream)
     {
+        using var inputMs = new MemoryStream();
+        pdfStream.CopyTo(inputMs);
+        byte[] pdfBytes = inputMs.ToArray();
+
         var images = new List<byte[]>();
-        var doc = new Aspose.Pdf.Document(pdfStream);
+        int pageCount = Conversion.GetPageCount(pdfBytes);
 
-        // Use a standard JPEG device (High resolution 150 DPI for good quality)
-        var resolution = new Resolution(150);
-        var device = new JpegDevice(resolution, 90); // 90 = JPEG quality
-
-        foreach (var page in doc.Pages)
+        for (int i = 0; i < pageCount; i++)
         {
-            using var ms = new MemoryStream();
-            device.Process(page, ms);
-            images.Add(ms.ToArray());
+            using var bitmap = Conversion.ToImage(pdfBytes, page: i, options: new RenderOptions(Dpi: 200));
+            using var skImage = SKImage.FromBitmap(bitmap);
+            using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 92);
+            images.Add(encoded.ToArray());
         }
 
         return images;

@@ -3,36 +3,225 @@
     ViewData["Title"] = "Reset Password";
 }
 
-<div class="card card-narrow">
-    <h2>Reset Password</h2>
-    <p class="text-muted">Check your email for the 6-digit OTP.</p>
+<style>
+    .auth-ambient {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        overflow: hidden;
+    }
+
+        .auth-ambient::before,
+        .auth-ambient::after {
+            content: "";
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.42;
+        }
+
+        .auth-ambient::before {
+            width: 360px;
+            height: 360px;
+            top: -50px;
+            left: -80px;
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.35), transparent 70%);
+        }
+
+        .auth-ambient::after {
+            width: 400px;
+            height: 400px;
+            bottom: -70px;
+            right: -90px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.32), transparent 70%);
+        }
+
+    .auth-card {
+        max-width: 460px;
+        margin: 2rem auto;
+        padding: 2.5rem 2.1rem;
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-lg);
+        position: relative;
+        overflow: hidden;
+        animation: authCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+        .auth-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--brand-gradient);
+        }
+
+    @@keyframes authCardEnter {
+        from {
+            opacity: 0;
+            transform: translateY(22px) scale(0.98);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    .auth-header {
+        text-align: center;
+        margin-bottom: 1.85rem;
+    }
+
+    .auth-icon {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 1rem;
+        border-radius: 18px;
+        background: var(--brand-gradient);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 1.5rem;
+        box-shadow: 0 10px 26px rgba(124, 58, 237, 0.32);
+    }
+
+    .auth-header h2 {
+        margin-bottom: 0.35rem;
+        font-size: clamp(1.3rem, 2.5vw, 1.55rem);
+        font-weight: 800;
+        color: var(--text);
+    }
+
+    .auth-header p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: var(--muted);
+    }
+
+    .otp-input {
+        letter-spacing: 8px;
+        text-align: center;
+        font-size: 1.3rem;
+        font-weight: 800;
+        padding: 0.78rem;
+        color: var(--accent);
+    }
+
+    .input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .pwd-toggle {
+        position: absolute;
+        right: 0.75rem;
+        background: transparent;
+        border: none;
+        color: var(--muted);
+        cursor: pointer;
+        padding: 0.35rem;
+        font-size: 0.9rem;
+        display: grid;
+        place-items: center;
+    }
+
+        .pwd-toggle:hover {
+            color: var(--accent);
+        }
+
+    @@media (max-width: 640px) {
+        .auth-card {
+            padding: 1.85rem 1.35rem;
+            margin: 1rem auto;
+            border-radius: var(--radius);
+        }
+
+        .auth-icon {
+            width: 54px;
+            height: 54px;
+            font-size: 1.35rem;
+        }
+
+        .otp-input {
+            letter-spacing: 6px;
+            font-size: 1.15rem;
+        }
+    }
+
+    @@media (max-width: 380px) {
+        .auth-card {
+            padding: 1.5rem 1.05rem;
+        }
+    }
+</style>
+
+<div class="auth-ambient" aria-hidden="true"></div>
+
+<div class="card auth-card">
+    <div class="auth-header">
+        <div class="auth-icon"><i class="fas fa-shield-alt"></i></div>
+        <h2>Reset Your Password</h2>
+        <p>Enter the 6-digit verification code sent to your email.</p>
+    </div>
 
     <form method="post" asp-action="VerifyOtp">
         @Html.AntiForgeryToken()
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none")"></div>
 
         <input type="hidden" asp-for="Email" />
 
         <div class="form-group">
-            <label class="form-label" asp-for="OtpCode">6-Digit OTP</label>
-            <input asp-for="OtpCode" class="form-control" maxlength="6" placeholder="000000" required style="letter-spacing: 5px; text-align: center; font-size: 1.2rem;" />
+            <label class="form-label" asp-for="OtpCode">6-Digit Verification Code (OTP)</label>
+            <input asp-for="OtpCode" class="form-control otp-input" maxlength="6" placeholder="000000" required inputmode="numeric" pattern="[0-9]*" />
             <span asp-validation-for="OtpCode" class="field-validation-error"></span>
         </div>
 
         <div class="form-group">
             <label class="form-label" asp-for="NewPassword">New Password</label>
-            <input asp-for="NewPassword" class="form-control" type="password" required />
+            <div class="input-wrap">
+                <input asp-for="NewPassword" id="resetNewPwd" class="form-control" style="padding-right: 2.5rem;" type="password" placeholder="Enter a strong new password" required autocomplete="new-password" />
+                <button type="button" class="pwd-toggle" onclick="togglePassword('resetNewPwd', this)" aria-label="Show or hide new password">
+                    <i class="fas fa-eye"></i>
+                </button>
+            </div>
             <span asp-validation-for="NewPassword" class="field-validation-error"></span>
         </div>
 
         <div class="form-group">
-            <label class="form-label" asp-for="ConfirmPassword">Confirm Password</label>
-            <input asp-for="ConfirmPassword" class="form-control" type="password" required />
+            <label class="form-label" asp-for="ConfirmPassword">Confirm New Password</label>
+            <div class="input-wrap">
+                <input asp-for="ConfirmPassword" id="resetConfirmPwd" class="form-control" style="padding-right: 2.5rem;" type="password" placeholder="Re-enter your new password" required autocomplete="new-password" />
+                <button type="button" class="pwd-toggle" onclick="togglePassword('resetConfirmPwd', this)" aria-label="Show or hide confirm password">
+                    <i class="fas fa-eye"></i>
+                </button>
+            </div>
             <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
         </div>
 
-        <button class="btn btn-primary" style="width:100%" type="submit">
-            <i class="fas fa-key"></i> Change Password
+        <button class="btn btn-primary mt-1" style="width:100%; padding: 0.75rem 1rem;" type="submit">
+            <i class="fas fa-key"></i> Update Password
         </button>
     </form>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (!input) return;
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            if (icon) icon.className = isPwd ? 'fas fa-eye-slash' : 'fas fa-eye';
+        }
+    </script>
+}

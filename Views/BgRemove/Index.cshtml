@@ -1,0 +1,281 @@
+﻿@{
+    Layout = "_ToolForm";
+    ViewData["Title"] = "AI Background Remover";
+    ViewBag.IconClass = "fas fa-eraser";
+    ViewBag.Subtitle = "Free AI background removal with automatic edge enhancement. Preview transparency live and download as transparent PNG or add a custom color background.";
+    ViewBag.FormAction = "/BgRemove/Process";
+    ViewBag.InputName = "file";
+    ViewBag.Accept = ".jpg,.jpeg,.png,.webp";
+    ViewBag.Hint = "JPG, PNG, or WEBP images supported";
+    ViewBag.Limit = "Max 50 MB. AI cutout + 2X quality enhancement included.";
+    ViewBag.MaxMb = 50;
+    ViewBag.ButtonText = "Remove Background";
+    ViewBag.ResultTitle = "Background Removed";
+    bool isAuthenticated = User?.Identity?.IsAuthenticated == true;
+    string currentPageUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<style>
+    .bg-checkerboard {
+        background-color: #ffffff;
+        background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    [data-theme="dark"] .bg-checkerboard {
+        background-color: #1e1b2e;
+        background-image: linear-gradient(45deg, #2e2947 25%, transparent 25%), linear-gradient(-45deg, #2e2947 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2e2947 75%), linear-gradient(-45deg, transparent 75%, #2e2947 75%);
+    }
+
+    .bg-preview-stage {
+        position: relative;
+        width: 100%;
+        min-height: 260px;
+        max-height: 400px;
+        border-radius: var(--radius-sm, 10px);
+        border: 1.5px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        transition: background-color 0.2s ease;
+    }
+
+        .bg-preview-stage img {
+            max-width: 100%;
+            max-height: 360px;
+            object-fit: contain;
+            border-radius: 6px;
+            filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.16));
+        }
+
+    .bg-mode-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(15, 23, 42, 0.78);
+        color: #ffffff;
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 0.25rem 0.65rem;
+        border-radius: 99px;
+        backdrop-filter: blur(6px);
+    }
+
+    .bg-color-bar {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm, 10px);
+        padding: 0.95rem 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .bg-color-bar-title {
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 0.65rem;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    .bg-swatches {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .bg-swatch {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2px solid var(--border);
+        cursor: pointer;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        position: relative;
+        padding: 0;
+    }
+
+        .bg-swatch:hover {
+            transform: scale(1.1);
+        }
+
+        .bg-swatch.active {
+            border-color: var(--accent, #7c3aed);
+            box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.28);
+            transform: scale(1.08);
+        }
+
+    .bg-swatch-transparent {
+        background-color: #ffffff;
+        background-image: linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+        background-size: 10px 10px;
+        background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+
+    .bg-custom-picker-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.25rem 0.65rem;
+        border-radius: 99px;
+        border: 1.5px solid var(--border);
+        background: var(--surface);
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+        .bg-custom-picker-wrap input[type="color"] {
+            width: 22px;
+            height: 22px;
+            border: none;
+            background: none;
+            padding: 0;
+            cursor: pointer;
+        }
+</style>
+
+@section FormFields {
+    <script>
+        (function () {
+            const isAuthenticated = @(isAuthenticated ? "true" : "false");
+            const currentToolUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(currentPageUrl));
+
+            function formatDualSize(bytes) {
+                if (!bytes || bytes <= 0) return '0 KB (0.00 MB)';
+                const kb = (bytes / 1024).toFixed(1);
+                const mb = (bytes / (1024 * 1024)).toFixed(2);
+                return `${kb} KB (${mb} MB)`;
+            }
+
+            window.renderCustomResult = function (d, box) {
+                const newBytes = d.sizeBytes || 0;
+                const highBytes = d.highSizeBytes || (newBytes * 2);
+
+                const highHref = isAuthenticated
+                    ? `/Download/High?fileId=${encodeURIComponent(d.fileId)}&ext=.png&returnToolUrl=${encodeURIComponent(currentToolUrl)}&manual=1`
+                    : `/Account/Login?returnUrl=${encodeURIComponent(currentToolUrl)}`;
+
+                const highBtnHtml = isAuthenticated
+                    ? `<a class="btn-dl-high" href="${highHref}">
+                           <i class="fas fa-crown"></i>
+                           <span>Transparent Enhanced</span>
+                           <span class="badge-2x">2X</span>
+                       </a>`
+                    : `<a class="btn-dl-high" href="${highHref}">
+                           <i class="fas fa-lock"></i>
+                           <span>Login for 2X Enhanced</span>
+                           <span class="badge-2x">2X</span>
+                       </a>`;
+
+                box.innerHTML = `
+                    <div class="card result-card">
+                        <div class="result-head result-head-success">
+                            <i class="fas fa-check-circle"></i>
+                            <h3>AI Background Removed</h3>
+                        </div>
+
+                        <!-- Live Transparent / Color Background Preview -->
+                        <div class="bg-preview-stage bg-checkerboard" id="bgPreviewStage">
+                            <span class="bg-mode-badge" id="bgModeBadge">Transparent PNG</span>
+                            <img src="${d.previewUrl}&t=${Date.now()}" alt="Background removed preview" id="bgPreviewImg" />
+                        </div>
+
+                        <!-- Interactive Background Color Switcher -->
+                        <div class="bg-color-bar">
+                            <div class="bg-color-bar-title">
+                                <i class="fas fa-palette" style="color: var(--accent, #7c3aed);"></i>
+                                <span>Preview &amp; Add Color Background</span>
+                            </div>
+                            <div class="bg-swatches" id="bgSwatches">
+                                <button type="button" class="bg-swatch bg-swatch-transparent active" data-bg="transparent" title="Transparent Background"></button>
+                                <button type="button" class="bg-swatch" data-bg="#FFFFFF" style="background:#FFFFFF;" title="Pure White"></button>
+                                <button type="button" class="bg-swatch" data-bg="#E0F2FE" style="background:#E0F2FE;" title="Passport / ID Sky Blue"></button>
+                                <button type="button" class="bg-swatch" data-bg="#2563EB" style="background:#2563EB;" title="Royal Blue"></button>
+                                <button type="button" class="bg-swatch" data-bg="#F3F4F6" style="background:#F3F4F6;" title="Studio Light Gray"></button>
+                                <button type="button" class="bg-swatch" data-bg="#111827" style="background:#111827;" title="Dark Charcoal"></button>
+                                <button type="button" class="bg-swatch" data-bg="#7C3AED" style="background:#7C3AED;" title="Brand Violet"></button>
+                                <label class="bg-custom-picker-wrap" title="Pick any custom background color">
+                                    <input type="color" id="customBgColorInput" value="#ede9fe" />
+                                    <span>Custom Color</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Size Comparison -->
+                        <div class="dl-size-comparison">
+                            <div class="dl-size-row">
+                                <span class="dl-quality-tag"><i class="fas fa-check"></i> Transparent PNG (Standard)</span>
+                                <strong>${formatDualSize(newBytes)}</strong>
+                            </div>
+                            <div class="dl-size-row">
+                                <span class="dl-quality-tag is-high"><i class="fas fa-gem"></i> Transparent PNG (2X AI Enhanced)</span>
+                                <strong style="color: var(--accent, #7c3aed);">${formatDualSize(highBytes)}</strong>
+                            </div>
+                        </div>
+
+                        <!-- Download Buttons -->
+                        <div class="dl-actions-grid">
+                            <a class="btn-dl-medium" href="/Download/Normal?fileId=${encodeURIComponent(d.fileId)}&ext=.png">
+                                <i class="fas fa-download"></i> <span>Transparent PNG (Free)</span>
+                            </a>
+                            ${highBtnHtml}
+                        </div>
+
+                        <!-- Colored Background Download Button -->
+                        <div id="coloredDownloadWrap" style="display:none; margin-top:0.75rem;">
+                            <a id="downloadColoredBtn" class="btn-dl-high" style="width:100%;"
+                               href="/BgRemove/DownloadColored?fileId=${encodeURIComponent(d.fileId)}&color=FFFFFF">
+                                <i class="fas fa-fill-drip"></i>
+                                <span id="downloadColoredLabel">Download with White Background (PNG)</span>
+                            </a>
+                        </div>
+                    </div>`;
+
+                const stage = document.getElementById('bgPreviewStage');
+                const badge = document.getElementById('bgModeBadge');
+                const swatches = document.querySelectorAll('#bgSwatches .bg-swatch');
+                const customPicker = document.getElementById('customBgColorInput');
+                const coloredWrap = document.getElementById('coloredDownloadWrap');
+                const coloredBtn = document.getElementById('downloadColoredBtn');
+                const coloredLabel = document.getElementById('downloadColoredLabel');
+
+                function applyBackdrop(bgValue, labelText) {
+                    if (bgValue === 'transparent') {
+                        stage.classList.add('bg-checkerboard');
+                        stage.style.backgroundColor = '';
+                        badge.textContent = 'Transparent PNG';
+                        coloredWrap.style.display = 'none';
+                    } else {
+                        stage.classList.remove('bg-checkerboard');
+                        stage.style.backgroundColor = bgValue;
+                        const cleanHex = bgValue.replace('#', '').toUpperCase();
+                        badge.textContent = `Solid Background (#${cleanHex})`;
+                        coloredWrap.style.display = 'block';
+                        coloredBtn.href = `/BgRemove/DownloadColored?fileId=${encodeURIComponent(d.fileId)}&color=${cleanHex}&quality=${isAuthenticated ? 'high' : 'normal'}`;
+                        coloredLabel.textContent = `Download with ${labelText || '#' + cleanHex} Background (PNG)`;
+                    }
+                }
+
+                swatches.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        swatches.forEach(s => s.classList.remove('active'));
+                        btn.classList.add('active');
+                        applyBackdrop(btn.dataset.bg, btn.title);
+                    });
+                });
+
+                customPicker.addEventListener('input', () => {
+                    swatches.forEach(s => s.classList.remove('active'));
+                    applyBackdrop(customPicker.value, customPicker.value.toUpperCase());
+                });
+            };
+        })();
+    </script>
+}

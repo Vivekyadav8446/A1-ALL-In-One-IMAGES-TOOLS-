@@ -1,62 +1,513 @@
-﻿@model string
-@{
-    var actionUrl = $"/{Model}/Resize";
+﻿@{
+    Layout = "_Layout";
+    string formAction = ViewBag.FormAction as string ?? "";
+    string inputName = ViewBag.InputName as string ?? "File";
+    bool isMultiple = ViewBag.Multiple == true;
+    bool isAuthenticated = User?.Identity?.IsAuthenticated == true;
+    string currentPageUrl = Context.Request.Path + Context.Request.QueryString;
+    int maxMb = ViewBag.MaxMb != null ? (int)ViewBag.MaxMb : 100;
 }
 
-<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
-    @Html.AntiForgeryToken()
+<style>
+    .dl-actions-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+        gap: 0.85rem;
+        margin-top: 1rem;
+    }
 
-    @RenderSection("FormFields", required: true)
+    .btn-dl-medium {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        padding: 0.82rem 1.25rem;
+        border-radius: var(--radius-sm, 10px);
+        font-weight: 700;
+        font-size: 0.92rem;
+        text-decoration: none;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1.5px solid var(--border);
+        box-shadow: var(--shadow);
+        transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        cursor: pointer;
+    }
 
-    <button type="submit" class="btn btn-primary mt-2">Resize</button>
-</form>
+        .btn-dl-medium:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent, #7c3aed);
+            background: var(--brand-gradient-soft);
+            color: var(--text);
+            box-shadow: var(--shadow-lg);
+        }
 
-<div id="result" class="result-box" style="display:none;"></div>
+        .btn-dl-medium i {
+            color: var(--accent, #7c3aed);
+            font-size: 1rem;
+        }
 
-<script>
-    document.getElementById('toolForm').addEventListener('submit', async e => {
-        e.preventDefault();
-        const form = e.target;
-        const btn  = form.querySelector('button[type=submit]');
-        const originalText = btn.textContent;
+    .btn-dl-high {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        padding: 0.82rem 1.35rem;
+        border-radius: var(--radius-sm, 10px);
+        font-weight: 700;
+        font-size: 0.92rem;
+        text-decoration: none;
+        color: #ffffff;
+        background: var(--brand-gradient, linear-gradient(135deg, #7c3aed 0%, #6366f1 50%, #4f46e5 100%));
+        border: 1.5px solid transparent;
+        box-shadow: 0 8px 22px rgba(109, 40, 217, 0.34);
+        transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+    }
 
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner"></span>Processing…';
+        .btn-dl-high:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(109, 40, 217, 0.46);
+            filter: brightness(1.06);
+            color: #ffffff;
+        }
 
-        const fd = new FormData(form);
+        .btn-dl-high .badge-2x {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 0.14rem 0.45rem;
+            border-radius: 99px;
+            letter-spacing: 0.03em;
+        }
 
-        if (typeof beforeSubmit === 'function') beforeSubmit(fd);
+    .dl-size-comparison {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm, 10px);
+        padding: 0.9rem 1.05rem;
+        margin-bottom: 0.35rem;
+        font-size: 0.9rem;
+    }
 
-        try {
-            const r = await fetch('@actionUrl', { method: 'POST', body: fd });
-            const d = await r.json();
+    .dl-size-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        padding: 0.22rem 0;
+    }
 
-            const box = document.getElementById('result');
-            box.style.display = 'block';
+        .dl-size-row + .dl-size-row {
+            border-top: 1px dashed var(--border);
+            margin-top: 0.25rem;
+            padding-top: 0.42rem;
+        }
 
-            if (!d.ok) {
-                box.innerHTML = `<div class="alert alert-danger">${d.message || 'Failed.'}</div>`;
-            } else {
-                box.innerHTML = `
-                    <div class="card mt-3">
-                        <h3>Result ready</h3>
-                        <p class="text-muted">Size: ${(d.sizeBytes/1024).toFixed(1)} KB</p>
-                        <div class="row-actions">
-                            <a class="btn btn-success" href="/Download/Normal?fileId=${d.fileId}&ext=${d.extension}">
-                               Download ordinary (no login)</a>
-                            <a class="btn btn-warning" href="/Download/High?fileId=${d.fileId}&ext=${d.extension}">
-                               Download high quality (login required)</a>
+    .dl-quality-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-weight: 600;
+        color: var(--muted);
+    }
+
+        .dl-quality-tag.is-high {
+            color: var(--accent, #7c3aed);
+        }
+
+    .dl-login-note {
+        margin-top: 0.75rem;
+        font-size: 0.82rem;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+        .dl-login-note i {
+            color: var(--accent, #7c3aed);
+        }
+</style>
+
+<div class="tool-page">
+    <div class="tool-hero">
+        <div class="tool-hero-icon">
+            <i class="@(ViewBag.IconClass ?? "fas fa-tools")"></i>
+        </div>
+        <h2>@ViewData["Title"]</h2>
+        @if (ViewBag.Subtitle != null)
+        {
+            <p>@Html.Raw(ViewBag.Subtitle)</p>
+        }
+    </div>
+
+    <form id="toolForm" class="tool-form-card" enctype="multipart/form-data" novalidate
+          data-action="@formAction" data-accept="@ViewBag.Accept" data-max-mb="@maxMb">
+        @Html.AntiForgeryToken()
+
+        <div class="form-group">
+            <label class="form-label">@(ViewBag.FileLabel ?? (isMultiple ? "Select your files" : "Select your file"))</label>
+            <div class="upload-zone" id="uploadZone" tabindex="0" role="button"
+                 aria-label="Choose file or drop it here">
+                <input type="file" name="@inputName" id="fileInput" class="upload-input"
+                       accept="@ViewBag.Accept" @(isMultiple ? "multiple" : "") required />
+                <div class="upload-inner">
+                    <div class="upload-icon"><i class="fas fa-cloud-upload-alt"></i></div>
+                    <p class="upload-title">Drag &amp; drop your @(isMultiple ? "files" : "file") here</p>
+                    <p class="upload-sub">or <span class="upload-browse">browse files</span></p>
+                    <p class="upload-hint">@ViewBag.Hint</p>
+                </div>
+                <div class="upload-file" id="uploadFile" hidden>
+                    <i class="fas fa-file-alt upload-file-icon"></i>
+                    <div class="upload-file-meta">
+                        <span class="upload-file-name" id="fileName">—</span>
+                        <span class="upload-file-size" id="fileSize">—</span>
+                    </div>
+                    <button type="button" class="upload-remove" id="removeFile" aria-label="Remove file">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <small class="text-muted upload-limit">@ViewBag.Limit</small>
+        </div>
+
+        @RenderBody()
+        @await RenderSectionAsync("FormFields", required: false)
+
+        <button type="submit" class="btn btn-primary btn-block" id="submitBtn">
+            <i class="fas fa-magic"></i> <span>@(ViewBag.ButtonText ?? "Process File")</span>
+        </button>
+    </form>
+
+    <div id="result" class="result-box" style="display:none;"></div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const isAuthenticated = @(isAuthenticated ? "true" : "false");
+            const currentToolUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(currentPageUrl));
+            const storageKey = 'allinone_pending_result_' + currentToolUrl;
+
+            const form   = document.getElementById('toolForm');
+            const zone   = document.getElementById('uploadZone');
+            const input  = document.getElementById('fileInput');
+            const chip   = document.getElementById('uploadFile');
+            const nameEl = document.getElementById('fileName');
+            const sizeEl = document.getElementById('fileSize');
+            const remove = document.getElementById('removeFile');
+            const btn    = document.getElementById('submitBtn');
+
+            let originalTotalBytes = 0;
+
+            if (!zone || !input || !form) return;
+
+            function isFileAllowed(file) {
+                const acceptAttr = (form.dataset.accept || input.getAttribute('accept') || '').trim().toLowerCase();
+                if (!acceptAttr) return true;
+
+                const rules = acceptAttr.split(',').map(s => s.trim()).filter(Boolean);
+                const fileName = (file.name || '').toLowerCase();
+                const fileType = (file.type || '').toLowerCase();
+
+                return rules.some(rule => {
+                    if (rule.startsWith('.')) return fileName.endsWith(rule);
+                    if (rule.endsWith('/*')) return fileType.startsWith(rule.slice(0, -1));
+                    return fileType === rule;
+                });
+            }
+
+            window.validateAllInOneFiles = function (fileList) {
+                if (!fileList || !fileList.length) return false;
+                const acceptAttr = form.dataset.accept || input.getAttribute('accept') || '';
+                const maxMbLimit = parseFloat(form.dataset.maxMb) || 100;
+                const maxBytes = maxMbLimit * 1024 * 1024;
+                let totalBytes = 0;
+
+                for (let i = 0; i < fileList.length; i++) {
+                    const f = fileList[i];
+                    if (f.size === 0) {
+                        input.value = '';
+                        resetChip();
+                        renderError(`The file "${f.name}" is empty (0 KB). Please choose a valid file.`);
+                        return false;
+                    }
+                    if (!isFileAllowed(f)) {
+                        input.value = '';
+                        resetChip();
+                        zone.classList.add('is-error');
+                        setTimeout(() => zone.classList.remove('is-error'), 1500);
+                        renderError(`Unsupported file "${f.name}". Allowed formats: ${acceptAttr}`);
+                        return false;
+                    }
+                    totalBytes += f.size;
+                }
+
+                if (totalBytes > maxBytes) {
+                    input.value = '';
+                    resetChip();
+                    zone.classList.add('is-error');
+                    setTimeout(() => zone.classList.remove('is-error'), 1500);
+                    renderError(`Total upload size (${(totalBytes / (1024 * 1024)).toFixed(2)} MB) exceeds the ${maxMbLimit} MB limit.`);
+                    return false;
+                }
+
+                const box = document.getElementById('result');
+                if (box && box.querySelector('.alert-danger')) {
+                    box.style.display = 'none';
+                    box.innerHTML = '';
+                }
+                return true;
+            };
+
+            function formatDualSize(bytes) {
+                if (!bytes || bytes <= 0) return '0 KB (0.00 MB)';
+                const kb = (bytes / 1024).toFixed(1);
+                const mb = (bytes / (1024 * 1024)).toFixed(2);
+                return `${kb} KB (${mb} MB)`;
+            }
+
+            zone.addEventListener('click', e => {
+                if (e.target.closest('.upload-remove')) return;
+                input.click();
+            });
+
+            zone.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+            });
+
+            ['dragenter', 'dragover'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('is-drag'); }));
+
+            ['dragleave', 'drop'].forEach(ev =>
+                zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('is-drag'); }));
+
+            zone.addEventListener('drop', e => {
+                const files = e.dataTransfer?.files;
+                if (files && files.length) {
+                    if (!window.validateAllInOneFiles(files)) return;
+                    input.files = files;
+                    updateChip(files);
+                }
+            });
+
+            input.addEventListener('change', () => {
+                if (input.files && input.files.length) {
+                    if (!window.validateAllInOneFiles(input.files)) return;
+                    updateChip(input.files);
+                } else {
+                    resetChip();
+                }
+            });
+
+            remove.addEventListener('click', e => {
+                e.stopPropagation();
+                input.value = '';
+                resetChip();
+            });
+
+            function updateChip(fileList) {
+                zone.classList.add('has-file');
+                chip.hidden = false;
+                let totalBytes = 0;
+                for (let i = 0; i < fileList.length; i++) totalBytes += fileList[i].size;
+                originalTotalBytes = totalBytes;
+
+                if (fileList.length === 1) {
+                    nameEl.textContent = fileList[0].name;
+                    sizeEl.textContent = `Original size: ${formatDualSize(totalBytes)}`;
+                } else {
+                    nameEl.textContent = `${fileList.length} files selected (${fileList[0].name}…)`;
+                    sizeEl.textContent = `Total original size: ${formatDualSize(totalBytes)}`;
+                }
+            }
+
+            function resetChip() {
+                zone.classList.remove('has-file');
+                chip.hidden = true;
+                nameEl.textContent = '—';
+                sizeEl.textContent = '—';
+                originalTotalBytes = 0;
+            }
+
+            const action = form.dataset.action;
+
+            form.addEventListener('submit', async ev => {
+                ev.preventDefault();
+                if (!input.files || !input.files.length) {
+                    zone.classList.add('is-error');
+                    setTimeout(() => zone.classList.remove('is-error'), 1200);
+                    renderError('Please select a file before submitting.');
+                    return;
+                }
+
+                if (!window.validateAllInOneFiles(input.files)) return;
+
+                const original = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner"></span> Processing…';
+
+                const fd = new FormData(form);
+                if (typeof window.beforeSubmit === 'function') window.beforeSubmit(fd);
+
+                const tokenInput = form.querySelector('input[name="__RequestVerificationToken"]');
+                const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+                if (tokenInput && tokenInput.value) {
+                    headers['RequestVerificationToken'] = tokenInput.value;
+                }
+
+                try {
+                    const res = await fetch(action, {
+                        method: 'POST',
+                        body: fd,
+                        credentials: 'same-origin',
+                        headers: headers
+                    });
+
+                    const contentType = res.headers.get('content-type') || '';
+                    if (contentType.includes('application/json')) {
+                        const data = await res.json();
+                        if (data && data.ok) {
+                            try {
+                                sessionStorage.setItem(storageKey, JSON.stringify({
+                                    data: data,
+                                    originalTotalBytes: originalTotalBytes,
+                                    savedAt: Date.now()
+                                }));
+                            } catch (_) { }
+                        }
+                        renderResult(data);
+                    } else {
+                        const rawText = await res.text();
+                        const cleanMsg = res.status === 413
+                            ? `Uploaded file exceeds the ${form.dataset.maxMb || 100} MB server limit.`
+                            : res.status === 400
+                                ? 'Request rejected (400). Please refresh the page and try again.'
+                                : `Server error (${res.status}): ${rawText.replace(/<[^>]*>/g, ' ').trim().slice(0, 220) || res.statusText}`;
+                        renderError(cleanMsg);
+                    }
+                } catch (err) {
+                    renderError('Connection error: ' + (err?.message || 'Unable to reach server.'));
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = original;
+                }
+            });
+
+            try {
+                const savedRaw = sessionStorage.getItem(storageKey);
+                if (savedRaw) {
+                    const parsed = JSON.parse(savedRaw);
+                    if (parsed && parsed.data && parsed.data.ok && (Date.now() - parsed.savedAt) < 30 * 60 * 1000) {
+                        originalTotalBytes = parsed.originalTotalBytes || 0;
+                        renderResult(parsed.data);
+                    } else {
+                        sessionStorage.removeItem(storageKey);
+                    }
+                }
+            } catch (_) { }
+
+            function renderResult(d) {
+                const box = document.getElementById('result');
+                box.style.display = 'block';
+                if (!d.ok) return renderError(d.message || 'Processing failed.');
+
+                if (typeof window.renderCustomResult === 'function') {
+                    window.renderCustomResult(d, box);
+                    return;
+                }
+
+                const newBytes = d.sizeBytes || 0;
+                const highBytes = d.highSizeBytes || (newBytes * 2);
+                const showHighQuality = @(ViewBag.HideHighQuality == true ? "false" : "true");
+
+                let comparisonHtml = `
+                    <div class="dl-size-comparison">
+                        <div class="dl-size-row">
+                            <span class="dl-quality-tag"><i class="fas fa-check"></i> Medium Quality (Standard)</span>
+                            <strong>${formatDualSize(newBytes)}</strong>
                         </div>
+                        ${showHighQuality ? `
+                        <div class="dl-size-row">
+                            <span class="dl-quality-tag is-high"><i class="fas fa-gem"></i> High Quality (2X Resolution)</span>
+                            <strong style="color: var(--accent, #7c3aed);">${formatDualSize(highBytes)}</strong>
+                        </div>` : ''}
+                    </div>`;
+
+                if (!showHighQuality && originalTotalBytes > 0 && newBytes > 0) {
+                    const diffPct = Math.round(((originalTotalBytes - newBytes) / originalTotalBytes) * 100);
+                    const badgeText = diffPct > 0
+                        ? `<span style="color: #10b981; font-weight: 700;">(-${diffPct}% smaller)</span>`
+                        : '';
+                    comparisonHtml = `
+                        <div class="dl-size-comparison">
+                            <div class="dl-size-row">
+                                <span class="dl-quality-tag">Original Size</span>
+                                <strong>${formatDualSize(originalTotalBytes)}</strong>
+                            </div>
+                            <div class="dl-size-row">
+                                <span class="dl-quality-tag is-high">Resized Output</span>
+                                <span><strong>${formatDualSize(newBytes)}</strong> ${badgeText}</span>
+                            </div>
+                        </div>`;
+                }
+
+                const highHref = isAuthenticated
+                    ? `/Download/High?fileId=${encodeURIComponent(d.fileId)}&ext=${encodeURIComponent(d.extension)}&returnToolUrl=${encodeURIComponent(currentToolUrl)}&manual=1`
+                    : `/Account/Login?returnUrl=${encodeURIComponent(currentToolUrl)}`;
+
+                const highBtnHtml = showHighQuality
+                    ? (isAuthenticated
+                        ? `<a class="btn-dl-high" href="${highHref}">
+                               <i class="fas fa-crown"></i>
+                               <span>Download High Quality</span>
+                               <span class="badge-2x">2X</span>
+                           </a>`
+                        : `<a class="btn-dl-high" href="${highHref}">
+                               <i class="fas fa-lock"></i>
+                               <span>Login for High Quality</span>
+                               <span class="badge-2x">2X</span>
+                           </a>`)
+                    : '';
+
+                const mediumLabel = showHighQuality
+                    ? `<i class="fas fa-download"></i> <span>Medium Quality (Free)</span>`
+                    : `<i class="fas fa-download"></i> <span>Download File (Free)</span>`;
+
+                const loginStatusNote = showHighQuality
+                    ? (isAuthenticated
+                        ? `<div class="dl-login-note"><i class="fas fa-unlock-alt"></i> <span>2X High Quality unlocked — click the button above to download.</span></div>`
+                        : `<div class="dl-login-note"><i class="fas fa-info-circle"></i> <span>Medium Quality downloads instantly. Sign in to unlock 2X High Quality resolution.</span></div>`)
+                    : '';
+
+                box.innerHTML = `
+                    <div class="card result-card">
+                        <div class="result-head result-head-success">
+                            <i class="fas fa-check-circle"></i>
+                            <h3>@(ViewBag.ResultTitle ?? "Processing Complete")</h3>
+                        </div>
+                        ${comparisonHtml}
+                        <div class="dl-actions-grid">
+                            <a class="btn-dl-medium" href="/Download/Normal?fileId=${encodeURIComponent(d.fileId)}&ext=${encodeURIComponent(d.extension)}">
+                                ${mediumLabel}
+                            </a>
+                            ${highBtnHtml}
+                        </div>
+                        ${loginStatusNote}
                     </div>`;
             }
-        } catch (err) {
-            const box = document.getElementById('result');
-            box.style.display = 'block';
-            box.innerHTML = `<div class="alert alert-danger">Network error.</div>`;
-        }
-        finally {
-            btn.disabled = false;
-            btn.textContent = originalText;
-        }
-    });
-</script>
+
+            function renderError(msg) {
+                const box = document.getElementById('result');
+                box.style.display = 'block';
+                box.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
+            }
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+}

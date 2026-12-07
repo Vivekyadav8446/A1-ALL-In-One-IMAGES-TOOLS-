@@ -1,20 +1,69 @@
 ﻿@{
+    Layout = "_ToolForm";
     ViewData["Title"] = "Word Resize";
+    ViewBag.IconClass = "fas fa-file-contract";
+    ViewBag.Subtitle = "Resize a <strong>.doc / .docx</strong> file to your chosen target size in KB or MB.";
+    ViewBag.FormAction = "/WordResize/Resize";
+    ViewBag.InputName = "File";
+    ViewBag.Accept = ".doc,.docx";
+    ViewBag.Hint = ".doc or .docx files only";
+    ViewBag.Limit = "Max 50 MB (51,200 KB). Accepted: .doc, .docx";
+    ViewBag.ButtonText = "Resize Word File";
+    ViewBag.ResultTitle = "Word Resize Complete";
+    ViewBag.HideHighQuality = true;
 }
 
-<h2>Word Resize</h2>
-<p class="text-muted">Compress a .docx toward a chosen target file size in KB.</p>
-
-@await Html.PartialAsync("_ToolForm", "WordResize")
-
 @section FormFields {
-    <div class="form-group">
-        <label class="form-label">Word file</label>
-        <input type="file" name="File" class="form-control" accept=".doc,.docx" required />
-        <small class="text-muted">Max 50 MB. Accepted: .doc, .docx</small>
+    <div class="form-row form-group">
+        <div>
+            <label class="form-label" id="targetLabel">Target size (KB)</label>
+            <input type="number" id="targetVal" step="any" min="10" max="50000" value="170" class="form-control" required />
+            <input type="hidden" name="TargetKb" id="targetKbHidden" value="170" />
+        </div>
+        <div>
+            <label class="form-label">Size unit</label>
+            <select id="sizeUnit" class="form-select" onchange="onUnitChange()">
+                <option value="kb" selected>KB (Kilobytes)</option>
+                <option value="mb">MB (Megabytes)</option>
+            </select>
+        </div>
     </div>
-    <div class="form-group">
-        <label class="form-label">Target size (KB) — 10 to 50000</label>
-        <input type="number" name="TargetKb" min="10" max="50000" value="170" class="form-control" required />
-    </div>
+    <small class="text-muted" style="margin-top:-0.75rem; margin-bottom:1.1rem;" id="targetHint">
+        Allowed range: 10 KB – 50,000 KB (≈ 48.8 MB).
+    </small>
+
+    <script>
+        function onUnitChange() {
+            const unit = document.getElementById('sizeUnit').value;
+            const input = document.getElementById('targetVal');
+            const label = document.getElementById('targetLabel');
+            const hint = document.getElementById('targetHint');
+            const cur = parseFloat(input.value) || 0;
+
+            if (unit === 'mb') {
+                label.textContent = 'Target size (MB)';
+                input.min = '0.01';
+                input.max = '48.8';
+                input.step = '0.1';
+                input.value = cur > 10 ? Math.max(0.1, (cur / 1024).toFixed(2)) : (cur || 1);
+                hint.textContent = 'Allowed range: 0.01 MB – 48.8 MB (1 MB = 1,024 KB).';
+            } else {
+                label.textContent = 'Target size (KB)';
+                input.min = '10';
+                input.max = '50000';
+                input.step = '1';
+                input.value = cur > 0 && cur <= 50 ? Math.round(cur * 1024) : (Math.round(cur) || 170);
+                hint.textContent = 'Allowed range: 10 KB – 50,000 KB (≈ 48.8 MB).';
+            }
+        }
+
+        function beforeSubmit(fd) {
+            const unit = document.getElementById('sizeUnit').value;
+            const raw = parseFloat(document.getElementById('targetVal').value) || 170;
+            const kb = unit === 'mb' ? Math.round(raw * 1024) : Math.round(raw);
+            const clampedKb = Math.min(50000, Math.max(10, kb));
+            document.getElementById('targetKbHidden').value = clampedKb;
+            fd.set('TargetKb', clampedKb.toString());
+        }
+    </script>
 }

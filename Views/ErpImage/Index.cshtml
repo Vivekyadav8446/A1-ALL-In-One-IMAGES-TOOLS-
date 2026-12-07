@@ -1,72 +1,36 @@
-﻿@{ ViewData["Title"] = "ERP Profile Image Resizer"; }
+﻿@{
+    Layout = "_ToolForm";
+    ViewData["Title"] = "ERP Profile Image Resizer";
+    ViewBag.IconClass = "fas fa-id-badge";
+    ViewBag.Subtitle = "Profile Photo size: <strong>35 × 45 mm</strong> (413 × 531 px @ 300 DPI) &bull; JPEG/PNG &bull; <strong>1 MB – 5 MB</strong>";
+    ViewBag.FormAction = "/ErpImage/Resize";
+    ViewBag.InputName = "file";
+    ViewBag.Accept = ".jpg,.jpeg,.png";
+    ViewBag.Hint = "JPEG or PNG photo only";
+    ViewBag.Limit = "Output guaranteed 35 × 45 mm • JPEG/PNG • 1 MB – 5 MB";
+    ViewBag.MaxMb = 50;
+    ViewBag.ButtonText = "Resize for ERP";
+    ViewBag.ResultTitle = "ERP Profile Photo Ready";
+}
 
-<h2>ERP Profile Image Resizer</h2>
-<p class="text-muted">Convert any photo to the exact ERP requirement: <strong>35 × 45 mm</strong> with 300 or 600 DPI.</p>
-
-<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
-    @Html.AntiForgeryToken()
-    
-    <div class="form-group">
-        <label class="form-label">Upload Image</label>
-        <input type="file" name="file" class="form-control" accept=".jpg,.jpeg,.png" required />
-        <small class="text-muted">JPEG or PNG. Max 50 MB.</small>
+@section FormFields {
+    <div class="form-row form-group">
+        <div>
+            <label class="form-label">Resolution &amp; Dimensions (35 × 45 mm)</label>
+            <select name="dpiType" class="form-select" required>
+                <option value="300" selected>300 DPI &bull; 413 × 531 px</option>
+                <option value="600">600 DPI &bull; 827 × 1063 px</option>
+            </select>
+        </div>
+        <div>
+            <label class="form-label">Output Format</label>
+            <select name="format" class="form-select" required>
+                <option value="jpg" selected>JPEG (.jpg)</option>
+                <option value="png">PNG (.png)</option>
+            </select>
+        </div>
     </div>
-
-    <div class="form-group">
-        <label class="form-label">Select Resolution</label>
-        <select name="dpiType" class="form-select" required>
-            <option value="300">300 DPI (413 × 531 px)</option>
-            <option value="600">600 DPI (827 × 1063 px)</option>
-        </select>
-    </div>
-
-    <button type="submit" class="btn btn-primary mt-2">Resize for ERP</button>
-</form>
-
-<div id="result" class="result-box" style="display:none;"></div>
-
-<script>
-document.getElementById('toolForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.target;
-    const btn  = form.querySelector('button[type=submit]');
-    const originalText = btn.textContent;
-    
-    btn.disabled = true; 
-    btn.innerHTML = '<span class="spinner"></span>Processing…';
-
-    const fd = new FormData(form);
-
-    try {
-        const r = await fetch('/ErpImage/Resize', { method: 'POST', body: fd });
-        const d = await r.json();
-        
-        const box = document.getElementById('result');
-        box.style.display = 'block';
-        
-        if (!d.ok) { 
-            box.innerHTML = `<div class="alert alert-danger">${d.message}</div>`; 
-        } else {
-            box.innerHTML = `
-                <div class="card mt-3">
-                    <h3>Image Ready!</h3>
-                    <p class="text-muted">Size: ${(d.sizeBytes/1024).toFixed(1)} KB</p>
-                    <div class="row-actions">
-                        <a class="btn btn-success" href="/Download/Normal?fileId=${d.fileId}&ext=${d.extension}">
-                           Download (No Login)</a>
-                        <a class="btn btn-warning" href="/Download/High?fileId=${d.fileId}&ext=${d.extension}">
-                           Download High Quality (Login Required)</a>
-                    </div>
-                </div>`;
-        }
-    } catch (err) { 
-        const box = document.getElementById('result');
-        box.style.display = 'block';
-        box.innerHTML = `<div class="alert alert-danger">Network error.</div>`; 
-    }
-    finally { 
-        btn.disabled = false; 
-        btn.textContent = originalText; 
-    }
-});
-</script>
+    <small class="text-muted" style="display:block; margin-top:-0.75rem; margin-bottom:1.1rem;">
+        Automatically sets exact DPI metadata, crops centered to 35 × 45 mm proportions, and sizes output between 1 MB – 5 MB.
+    </small>
+}

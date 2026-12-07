@@ -1,87 +1,47 @@
-﻿@{ ViewData["Title"] = "PDF to Image"; }
+﻿@{
+    Layout = "_ToolForm";
+    ViewData["Title"] = "PDF to Image";
+    ViewBag.IconClass = "fas fa-file-image";
+    ViewBag.Subtitle = "Convert every page of your PDF into high-quality JPG images. Download individually or as a ZIP.";
+    ViewBag.FormAction = "/PdfToImage/Process";
+    ViewBag.InputName = "File";
+    ViewBag.Accept = ".pdf";
+    ViewBag.Hint = ".pdf files only";
+    ViewBag.Limit = "Max 50 MB. Accepted: .pdf";
+    ViewBag.ButtonText = "Convert to Images";
+}
 
-<h2>PDF to Image</h2>
-<p class="text-muted">Convert every page of your PDF into high-quality JPG images. Download individually or as a ZIP.</p>
-
-<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
-    @Html.AntiForgeryToken()
-    <div class="form-group">
-        <label class="form-label">PDF File</label>
-        <input type="file" name="File" class="form-control" accept=".pdf" required />
-        <small class="text-muted">Max 50 MB.</small>
-    </div>
-    <button type="submit" class="btn btn-primary mt-2">Convert to Images</button>
-</form>
-
-<div id="result" class="result-box" style="display:none;">
-    <div class="card mt-3">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-            <h3 id="pageCountText">Result Ready</h3>
-            <a id="zipDownloadBtn" class="btn btn-success" href="#">
-                📥 Download All as ZIP
-            </a>
-        </div>
-        <div id="imageGallery" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem;">
-            <!-- Images will be injected here -->
-        </div>
-    </div>
-</div>
-
-<script>
-document.getElementById('toolForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.target;
-    const btn  = form.querySelector('button[type=submit]');
-    const originalText = btn.textContent;
-    
-    btn.disabled = true; 
-    btn.innerHTML = '<span class="spinner"></span>Converting…';
-
-    const fd = new FormData(form);
-
-    try {
-        const r = await fetch('/PdfToImage/Process', { method: 'POST', body: fd });
-        const d = await r.json();
-        
-        const box = document.getElementById('result');
-        box.style.display = 'block';
-        
-        if (!d.ok) { 
-            box.innerHTML = `<div class="alert alert-danger">${d.message}</div>`; 
-        } else {
-            // Update Text & ZIP Button
-            document.getElementById('pageCountText').textContent = `Successfully converted ${d.pageCount} page(s)`;
-            document.getElementById('zipDownloadBtn').href = `/PdfToImage/DownloadZip?fileId=${d.fileId}&pageCount=${d.pageCount}`;
-            
-            // Build Gallery
-            const gallery = document.getElementById('imageGallery');
-            gallery.innerHTML = '';
-            
+@section Scripts {
+    <script>
+        window.renderCustomResult = function (d, box) {
+            let galleryHtml = '';
             d.images.forEach((imgUrl, index) => {
-                const item = document.createElement('div');
-                item.style.border = '1px solid var(--border)';
-                item.style.borderRadius = '8px';
-                item.style.overflow = 'hidden';
-                item.style.position = 'relative';
-                item.style.background = 'var(--surface-2)';
-                
-                item.innerHTML = `
-                    <img src="${imgUrl}" alt="Page ${index + 1}" style="width: 100%; height: 200px; object-fit: cover; display: block;" />
-                    <div style="padding: 0.5rem; text-align: center;">
-                        <a href="${imgUrl}" download="Page_${index + 1}.jpg" class="btn btn-sm btn-primary" style="width: 100%;">Download</a>
-                    </div>
-                `;
-                gallery.appendChild(item);
+                galleryHtml += `
+                    <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2);">
+                        <img src="${imgUrl}" alt="Page ${index + 1}" style="width: 100%; height: 200px; object-fit: cover; display: block;" />
+                        <div style="padding: 0.6rem; text-align: center;">
+                            <a href="${imgUrl}" download="Page_${index + 1}.jpg" class="btn btn-primary" style="width: 100%; font-size: 0.85rem; padding: 0.45rem 0.75rem;">
+                                <i class="fas fa-download"></i> Page ${index + 1}
+                            </a>
+                        </div>
+                    </div>`;
             });
-        }
-    } catch (err) { 
-        const box = document.getElementById('result');
-        box.style.display = 'block';
-        box.innerHTML = `<div class="alert alert-danger">Network error.</div>`; 
-    }
-    finally { 
-        btn.disabled = false; 
-        btn.textContent = originalText; 
-    }
-});
-</script>
+
+            box.innerHTML = `
+                <div class="card result-card">
+                    <div class="result-head result-head-success" style="justify-content: space-between; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 0.65rem;">
+                            <i class="fas fa-check-circle"></i>
+                            <h3>Converted ${d.pageCount} Page(s)</h3>
+                        </div>
+                        <a class="btn btn-success" href="/PdfToImage/DownloadZip?fileId=${d.fileId}&pageCount=${d.pageCount}" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
+                            <i class="fas fa-file-archive"></i> Download All (ZIP)
+                        </a>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem;">
+                        ${galleryHtml}
+                    </div>
+                </div>`;
+        };
+    </script>
+}

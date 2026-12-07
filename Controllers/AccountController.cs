@@ -1,10 +1,12 @@
 ﻿using AllInOne.Models;
-using AllInOne.ViewModels;
 using AllInOne.Services;
+using AllInOne.ViewModels;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using Microsoft.AspNetCore.DataProtection;
 using System.Security.Cryptography;
 
 namespace AllInOne.Controllers;
@@ -16,19 +18,22 @@ public class AccountController : Controller
     private readonly VisitorService _visitorService;
     private readonly TokenService _tokenService;
     private readonly EmailService _emailService;
+    private readonly IDataProtector _otpProtector;
 
     public AccountController(
         UserManager<ApplicationUser> users,
         SignInManager<ApplicationUser> signIn,
         VisitorService visitorService,
         TokenService tokenService,
-        EmailService emailService)
+        EmailService emailService,
+        IDataProtectionProvider dataProtectionProvider)
     {
         _users = users;
         _signIn = signIn;
         _visitorService = visitorService;
         _tokenService = tokenService;
         _emailService = emailService;
+        _otpProtector = dataProtectionProvider.CreateProtector("OTP-Code");
     }
 
     [HttpGet]
@@ -55,7 +60,7 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            var currentIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
+            var currentIp = GetClientIp();
             var claims = await _users.GetClaimsAsync(user);
 
             var ipClaim = claims.FirstOrDefault(c => c.Type == "LoginIp");
@@ -68,18 +73,20 @@ public class AccountController : Controller
             {
                 await _users.AddClaimAsync(user, new Claim("LoginIp", currentIp));
             }
+
             if (!string.IsNullOrEmpty(user.DisplayName) && !claims.Any(c => c.Type == "DisplayName"))
             {
                 await _users.AddClaimAsync(user, new Claim("DisplayName", user.DisplayName));
             }
 
-            await _signIn.SignInAsync(user, isPersistent: false);
+            await _signIn.SignInAsync(user, isPersistent: true);
 
-            // NOTICE: The Welcome Email is removed from here.
-            // Normal logins do not send the Welcome Email anymore.
-
-            var ua = Request.Headers["User-Agent"].ToString();
-            await _visitorService.LogLoginEventAsync(currentIp, ua, vm.Email);
+            try
+            {
+                var ua = Request.Headers["User-Agent"].ToString();
+                await _visitorService.LogLoginEventAsync(currentIp, ua, vm.Email);
+            }
+            catch { }
 
             return RedirectToLocal(vm.ReturnUrl);
         }
@@ -112,17 +119,25 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            var currentIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
+            var currentIp = GetClientIp();
+
             await _users.AddClaimAsync(user, new Claim("LoginIp", currentIp));
             await _users.AddClaimAsync(user, new Claim("DisplayName", user.DisplayName ?? vm.Email));
 
-            await _signIn.SignInAsync(user, isPersistent: false);
+            await _signIn.SignInAsync(user, isPersistent: true);
 
-            // 1. WELCOME EMAIL (Manual Registration) - SENT HERE
-            await _emailService.SendWelcomeEmailAsync(user.Email!, user.DisplayName!);
+            try
+            {
+                await _emailService.SendWelcomeEmailAsync(user.Email!, user.DisplayName ?? vm.Email);
+            }
+            catch { }
 
-            var ua = Request.Headers["User-Agent"].ToString();
-            await _visitorService.LogLoginEventAsync(currentIp, ua, vm.Email);
+            try
+            {
+                var ua = Request.Headers["User-Agent"].ToString();
+                await _visitorService.LogLoginEventAsync(currentIp, ua, vm.Email);
+            }
+            catch { }
 
             return RedirectToAction("Index", "Home");
         }
@@ -136,7 +151,8 @@ public class AccountController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult ExternalLogin(string provider = "Google", string? returnUrl = null)
     {
-        var redirectUrl = Url.Action(nameof(ExternalCallback), "Account", new { returnUrl }, Request.Scheme)!;
+        // Relative redirectUrl ensures scheme/host always match the active request pipeline
+        var redirectUrl = Url.Action(nameof(ExternalCallback), "Account", new { returnUrl });
         var properties = _signIn.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
         return Challenge(properties, provider);
     }
@@ -144,14 +160,18 @@ public class AccountController : Controller
     [HttpGet]
     public async Task<IActionResult> ExternalCallback(string? returnUrl = null, string? remoteError = null)
     {
-        if (remoteError != null)
+        if (!string.IsNullOrEmpty(remoteError))
         {
             ModelState.AddModelError("", $"Error from Google: {remoteError}");
             return View("Login", new LoginViewModel { ReturnUrl = returnUrl });
         }
 
         var info = await _signIn.GetExternalLoginInfoAsync();
-        if (info == null) return RedirectToAction(nameof(Login));
+        if (info == null)
+        {
+            ModelState.AddModelError("", "Unable to load Google login information. Please ensure cookies are enabled and try again.");
+            return View("Login", new LoginViewModel { ReturnUrl = returnUrl });
+        }
 
         var email = info.Principal.FindFirstValue(ClaimTypes.Email);
         if (string.IsNullOrWhiteSpace(email))
@@ -161,25 +181,35 @@ public class AccountController : Controller
         }
 
         var user = await _users.FindByEmailAsync(email);
+        bool isNewUser = false;
 
-        // 2. WELCOME EMAIL (Google Registration) - SENT HERE ONLY IF USER IS NULL
         if (user == null)
         {
+            isNewUser = true;
+            var displayName = info.Principal.FindFirstValue(ClaimTypes.Name) ?? email.Split('@')[0];
             user = new ApplicationUser
             {
                 UserName = email,
                 Email = email,
                 EmailConfirmed = true,
-                DisplayName = info.Principal.FindFirstValue(ClaimTypes.Name) ?? email
+                DisplayName = displayName
             };
-            await _users.CreateAsync(user);
-            await _users.AddLoginAsync(user, info);
 
-            // Send Welcome Email ONLY on first-time Google registration
-            await _emailService.SendWelcomeEmailAsync(user.Email!, user.DisplayName!);
+            var createResult = await _users.CreateAsync(user);
+            if (!createResult.Succeeded)
+            {
+                ModelState.AddModelError("", string.Join(" ", createResult.Errors.Select(e => e.Description)));
+                return View("Login", new LoginViewModel { ReturnUrl = returnUrl });
+            }
         }
 
-        var currentIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
+        var existingLogins = await _users.GetLoginsAsync(user);
+        if (!existingLogins.Any(l => l.LoginProvider == info.LoginProvider && l.ProviderKey == info.ProviderKey))
+        {
+            await _users.AddLoginAsync(user, info);
+        }
+
+        var currentIp = GetClientIp();
         var userClaims = await _users.GetClaimsAsync(user);
 
         if (!userClaims.Any(c => c.Type == "LoginIp"))
@@ -187,10 +217,25 @@ public class AccountController : Controller
         if (!userClaims.Any(c => c.Type == "DisplayName"))
             await _users.AddClaimAsync(user, new Claim("DisplayName", user.DisplayName ?? email));
 
-        await _signIn.SignInAsync(user, isPersistent: false);
+        // Sign in with persistent cookie and clear temporary external cookie
+        await _signIn.SignInAsync(user, isPersistent: true);
+        await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
 
-        var ua = Request.Headers["User-Agent"].ToString();
-        await _visitorService.LogLoginEventAsync(currentIp, ua, email);
+        if (isNewUser)
+        {
+            try
+            {
+                await _emailService.SendWelcomeEmailAsync(user.Email!, user.DisplayName ?? email);
+            }
+            catch { }
+        }
+
+        try
+        {
+            var ua = Request.Headers["User-Agent"].ToString();
+            await _visitorService.LogLoginEventAsync(currentIp, ua, email);
+        }
+        catch { }
 
         return RedirectToLocal(returnUrl);
     }
@@ -201,6 +246,26 @@ public class AccountController : Controller
         Response.Cookies.Delete("X-Access-Token");
         await _signIn.SignOutAsync();
         return RedirectToAction("Index", "Home");
+    }
+
+    // ==========================================
+    // USER PROFILE
+    // ==========================================
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Profile()
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
+        var model = new ProfileViewModel
+        {
+            DisplayName = user.DisplayName ?? user.UserName ?? "User",
+            Email = user.Email ?? "",
+            Initial = (user.DisplayName ?? user.Email ?? "U").Substring(0, 1).ToUpper()
+        };
+
+        return View(model);
     }
 
     // ==========================================
@@ -226,14 +291,13 @@ public class AccountController : Controller
         int otpNumber = RandomNumberGenerator.GetInt32(100000, 1000000);
         string otp = otpNumber.ToString();
 
-        var dataProtectionProvider = DataProtectionProvider.Create("AllInOne");
-        var protector = dataProtectionProvider.CreateProtector("OTP-Code");
-        var protectedOtp = protector.Protect($"{user.Id}:{otp}");
+        var protectedOtp = _otpProtector.Protect($"{user.Id}:{otp}");
 
         Response.Cookies.Append("PwdResetOtp", protectedOtp, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
             Expires = DateTime.UtcNow.AddMinutes(15)
         });
 
@@ -263,12 +327,9 @@ public class AccountController : Controller
             return View(vm);
         }
 
-        var dataProtectionProvider = DataProtectionProvider.Create("AllInOne");
-        var protector = dataProtectionProvider.CreateProtector("OTP-Code");
-
         try
         {
-            var decoded = protector.Unprotect(protectedOtp);
+            var decoded = _otpProtector.Unprotect(protectedOtp);
             var parts = decoded.Split(':');
 
             if (parts[0] != user.Id || parts[1] != vm.OtpCode)
@@ -283,7 +344,6 @@ public class AccountController : Controller
             return View(vm);
         }
 
-        // OTP is valid, reset the password
         var removeResult = await _users.RemovePasswordAsync(user);
         if (removeResult.Succeeded)
         {
@@ -292,8 +352,11 @@ public class AccountController : Controller
             {
                 Response.Cookies.Delete("PwdResetOtp");
 
-                // 3. PASSWORD CHANGED EMAIL - SENT HERE
-                await _emailService.SendPasswordChangedEmailAsync(user.Email!, user.DisplayName ?? "User");
+                try
+                {
+                    await _emailService.SendPasswordChangedEmailAsync(user.Email!, user.DisplayName ?? "User");
+                }
+                catch { }
 
                 TempData["Success"] = "Password changed successfully! You can now login.";
                 return RedirectToAction(nameof(Login));
@@ -306,6 +369,15 @@ public class AccountController : Controller
         }
 
         return View(vm);
+    }
+
+    private string GetClientIp()
+    {
+        var forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(forwarded))
+            return forwarded.Split(',')[0].Trim();
+
+        return HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
     }
 
     private IActionResult RedirectToLocal(string? returnUrl)

@@ -3,59 +3,622 @@
     ViewData["Title"] = "Register";
 }
 
-<div class="card card-narrow">
-    <h2>Create your account</h2>
-    <p class="text-muted">Free account unlocks high-quality downloads.</p>
+<style>
+    /* ==================== ANIMATED CIRCLE BACKGROUND ==================== */
+    .auth-bg-circles {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        overflow: hidden;
+    }
 
-    <form method="post" asp-action="Register" novalidate>
-        @Html.AntiForgeryToken()
+    .bg-orb {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(70px);
+        opacity: 0.5;
+        animation: orbDrift 12s ease-in-out infinite alternate;
+    }
 
-        <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none")"></div>
+    .bg-orb-1 {
+        width: clamp(240px, 38vw, 440px);
+        height: clamp(240px, 38vw, 440px);
+        top: -90px;
+        right: -100px;
+        background: radial-gradient(circle, rgba(168, 85, 247, 0.45), transparent 70%);
+    }
 
-        <div class="form-group">
-            <label class="form-label" asp-for="DisplayName">Display name</label>
-            <input asp-for="DisplayName" class="form-control" autocomplete="name" placeholder="John Doe" />
-            <span asp-validation-for="DisplayName" class="field-validation-error"></span>
+    .bg-orb-2 {
+        width: clamp(260px, 42vw, 480px);
+        height: clamp(260px, 42vw, 480px);
+        bottom: -110px;
+        left: -110px;
+        background: radial-gradient(circle, rgba(99, 102, 241, 0.42), transparent 70%);
+        animation-delay: -4s;
+    }
+
+    .bg-orb-3 {
+        width: clamp(180px, 28vw, 320px);
+        height: clamp(180px, 28vw, 320px);
+        top: 42%;
+        left: 18%;
+        background: radial-gradient(circle, rgba(124, 58, 237, 0.28), transparent 70%);
+        animation-delay: -8s;
+    }
+
+    .bg-ring {
+        position: absolute;
+        border-radius: 50%;
+        border: 1.5px solid rgba(124, 58, 237, 0.16);
+        box-shadow: inset 0 0 30px rgba(168, 85, 247, 0.05);
+    }
+
+    [data-theme="dark"] .bg-ring {
+        border-color: rgba(167, 139, 250, 0.16);
+    }
+
+    .bg-ring-1 {
+        width: clamp(280px, 44vw, 520px);
+        height: clamp(280px, 44vw, 520px);
+        top: -140px;
+        left: -120px;
+        border-style: dashed;
+        animation: ringSpin 36s linear infinite;
+    }
+
+    .bg-ring-2 {
+        width: clamp(220px, 34vw, 380px);
+        height: clamp(220px, 34vw, 380px);
+        bottom: -100px;
+        right: -90px;
+        animation: ringPulse 8s ease-in-out infinite alternate;
+    }
+
+    .bg-ring-3 {
+        width: clamp(150px, 22vw, 240px);
+        height: clamp(150px, 22vw, 240px);
+        top: 20%;
+        right: 10%;
+        border-width: 1px;
+        animation: ringSpinReverse 28s linear infinite;
+    }
+
+    .bg-bubble {
+        position: absolute;
+        border-radius: 50%;
+        background: linear-gradient(135deg, rgba(124, 58, 237, 0.16), rgba(99, 102, 241, 0.08));
+        border: 1px solid rgba(124, 58, 237, 0.18);
+        backdrop-filter: blur(4px);
+        animation: bubbleFloat 10s ease-in-out infinite;
+    }
+
+    [data-theme="dark"] .bg-bubble {
+        background: linear-gradient(135deg, rgba(167, 139, 250, 0.14), rgba(129, 140, 248, 0.06));
+        border-color: rgba(167, 139, 250, 0.18);
+    }
+
+    .bg-bubble-1 {
+        width: 72px;
+        height: 72px;
+        top: 15%;
+        left: 16%;
+        animation-duration: 9s;
+    }
+
+    .bg-bubble-2 {
+        width: 46px;
+        height: 46px;
+        bottom: 22%;
+        right: 15%;
+        animation-duration: 11s;
+        animation-delay: -3s;
+    }
+
+    .bg-bubble-3 {
+        width: 96px;
+        height: 96px;
+        bottom: 14%;
+        left: 18%;
+        animation-duration: 13s;
+        animation-delay: -6s;
+    }
+
+    .bg-bubble-4 {
+        width: 34px;
+        height: 34px;
+        top: 34%;
+        right: 22%;
+        animation-duration: 8s;
+        animation-delay: -2s;
+    }
+
+    @@keyframes orbDrift {
+        0% {
+            transform: translate(0, 0) scale(1);
+        }
+
+        100% {
+            transform: translate(-26px, -22px) scale(1.07);
+        }
+    }
+
+    @@keyframes ringSpin {
+        from {
+            transform: rotate(0deg);
+        }
+
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @@keyframes ringSpinReverse {
+        from {
+            transform: rotate(360deg);
+        }
+
+        to {
+            transform: rotate(0deg);
+        }
+    }
+
+    @@keyframes ringPulse {
+        0% {
+            transform: scale(0.95);
+            opacity: 0.45;
+        }
+
+        100% {
+            transform: scale(1.08);
+            opacity: 0.85;
+        }
+    }
+
+    @@keyframes bubbleFloat {
+        0%, 100% {
+            transform: translateY(0) translateX(0) scale(1);
+        }
+
+        50% {
+            transform: translateY(-20px) translateX(-10px) scale(1.05);
+        }
+    }
+
+    /* ==================== RESPONSIVE WRAPPER & CARD ==================== */
+    .auth-wrapper {
+        min-height: calc(100dvh - 150px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem 0;
+        width: 100%;
+    }
+
+    .auth-card {
+        width: 100%;
+        max-width: 470px;
+        margin: 0 auto;
+        padding: 2.5rem 2.1rem;
+        background: color-mix(in srgb, var(--surface) 90%, transparent);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-lg);
+        position: relative;
+        overflow: hidden;
+        animation: authCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+        .auth-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--brand-gradient);
+        }
+
+    @@keyframes authCardEnter {
+        from {
+            opacity: 0;
+            transform: translateY(22px) scale(0.98);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    .auth-stagger-1 {
+        animation: authItemFade 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+    }
+
+    .auth-stagger-2 {
+        animation: authItemFade 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+    }
+
+    .auth-stagger-3 {
+        animation: authItemFade 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+    }
+
+    .auth-stagger-4 {
+        animation: authItemFade 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
+    }
+
+    @@keyframes authItemFade {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .auth-header {
+        text-align: center;
+        margin-bottom: 1.85rem;
+    }
+
+    .auth-icon {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 1rem;
+        border-radius: 50%;
+        background: var(--brand-gradient);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 1.45rem;
+        box-shadow: 0 10px 26px rgba(124, 58, 237, 0.34);
+        transition: transform 0.3s ease;
+    }
+
+    .auth-card:hover .auth-icon {
+        transform: translateY(-2px) scale(1.04);
+    }
+
+    .auth-header h2 {
+        margin-bottom: 0.35rem;
+        font-size: clamp(1.3rem, 2.5vw, 1.55rem);
+        font-weight: 800;
+        color: var(--text);
+    }
+
+    .auth-header p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: var(--muted);
+        line-height: 1.5;
+    }
+
+    .input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .input-icon-left {
+        position: absolute;
+        left: 0.9rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+        pointer-events: none;
+        transition: color 0.15s;
+    }
+
+    .input-wrap .form-control {
+        padding-left: 2.55rem;
+        min-height: 44px;
+    }
+
+    .input-wrap:focus-within .input-icon-left {
+        color: var(--accent);
+    }
+
+    .pwd-toggle {
+        position: absolute;
+        right: 0.5rem;
+        background: transparent;
+        border: none;
+        color: var(--muted);
+        cursor: pointer;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        font-size: 0.92rem;
+        display: grid;
+        place-items: center;
+        transition: color 0.15s, background 0.15s;
+    }
+
+        .pwd-toggle:hover {
+            color: var(--accent);
+            background: var(--accent-soft);
+        }
+
+    .auth-submit-btn {
+        width: 100%;
+        min-height: 46px;
+        padding: 0.75rem 1rem;
+        font-size: 0.95rem;
+    }
+
+    .auth-divider {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin: 1.35rem 0;
+        color: var(--muted);
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+
+        .auth-divider::before,
+        .auth-divider::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
+
+    .btn-google {
+        width: 100%;
+        min-height: 46px;
+        background: var(--surface);
+        border: 1.5px solid var(--border);
+        color: var(--text);
+        font-weight: 600;
+        padding: 0.72rem 1rem;
+        border-radius: var(--radius-sm);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.7rem;
+        cursor: pointer;
+        font-size: 0.92rem;
+        transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+        font-family: inherit;
+    }
+
+        .btn-google:hover {
+            background: var(--accent-soft);
+            border-color: var(--accent);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.14);
+        }
+
+    .google-svg {
+        width: 19px;
+        height: 19px;
+        flex-shrink: 0;
+    }
+
+    .auth-footer {
+        text-align: center;
+        margin: 1.5rem 0 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+    }
+
+        .auth-footer a {
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+            .auth-footer a:hover {
+                color: var(--accent-hover);
+                text-decoration: underline;
+            }
+
+    /* ==================== RESPONSIVE BREAKPOINTS ==================== */
+    @@media (max-width: 900px) {
+        .auth-wrapper {
+            min-height: calc(100dvh - 130px);
+            padding: 0.75rem 0;
+        }
+
+        .bg-bubble-3 {
+            width: 68px;
+            height: 68px;
+            left: 8%;
+        }
+    }
+
+    @@media (max-width: 640px) {
+        .auth-wrapper {
+            min-height: auto;
+            padding: 0.5rem 0 1.25rem;
+        }
+
+        .auth-card {
+            padding: 1.85rem 1.35rem;
+            border-radius: var(--radius);
+        }
+
+        .auth-header {
+            margin-bottom: 1.5rem;
+        }
+
+        .auth-icon {
+            width: 54px;
+            height: 54px;
+            font-size: 1.3rem;
+        }
+        /* Prevent iOS Safari zoom on input focus */
+        .input-wrap .form-control {
+            font-size: 16px;
+        }
+
+        .bg-ring-1 {
+            top: -110px;
+            left: -100px;
+        }
+
+        .bg-ring-2 {
+            bottom: -90px;
+            right: -80px;
+        }
+
+        .bg-ring-3,
+        .bg-bubble-3,
+        .bg-bubble-4 {
+            display: none;
+        }
+
+        .bg-bubble-1 {
+            width: 48px;
+            height: 48px;
+            top: 12%;
+            left: 8%;
+        }
+
+        .bg-bubble-2 {
+            width: 36px;
+            height: 36px;
+            bottom: 14%;
+            right: 8%;
+        }
+    }
+
+    @@media (max-width: 380px) {
+        .auth-card {
+            padding: 1.5rem 1rem;
+        }
+
+        .auth-header p {
+            font-size: 0.85rem;
+        }
+
+        .btn-google,
+        .auth-submit-btn {
+            font-size: 0.88rem;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .bg-orb, .bg-ring, .bg-bubble,
+        .auth-card, .auth-stagger-1, .auth-stagger-2, .auth-stagger-3, .auth-stagger-4 {
+            animation: none !important;
+        }
+    }
+</style>
+
+<!-- Animated Circle Background -->
+<div class="auth-bg-circles" aria-hidden="true">
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+    <div class="bg-orb bg-orb-3"></div>
+
+    <div class="bg-ring bg-ring-1"></div>
+    <div class="bg-ring bg-ring-2"></div>
+    <div class="bg-ring bg-ring-3"></div>
+
+    <div class="bg-bubble bg-bubble-1"></div>
+    <div class="bg-bubble bg-bubble-2"></div>
+    <div class="bg-bubble bg-bubble-3"></div>
+    <div class="bg-bubble bg-bubble-4"></div>
+</div>
+
+<div class="auth-wrapper">
+    <div class="card auth-card">
+        <div class="auth-header auth-stagger-1">
+            <div class="auth-icon"><i class="fas fa-user-plus"></i></div>
+            <h2>Create Your Account</h2>
+            <p>Sign up free to unlock high-quality, uncompressed downloads.</p>
         </div>
 
-        <div class="form-group">
-            <label class="form-label" asp-for="Email">Email</label>
-            <input asp-for="Email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" />
-            <span asp-validation-for="Email" class="field-validation-error"></span>
-        </div>
+        <form method="post" asp-action="Register" novalidate class="auth-stagger-2">
+            @Html.AntiForgeryToken()
 
-        <div class="form-group">
-            <label class="form-label" asp-for="Password">Password</label>
-            <input asp-for="Password" class="form-control" type="password" autocomplete="new-password" placeholder="Min 6 chars, 1 upper, 1 lower, 1 number" />
-            <span asp-validation-for="Password" class="field-validation-error"></span>
-        </div>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none")"></div>
 
-        <div class="form-group">
-            <label class="form-label" asp-for="ConfirmPassword">Confirm password</label>
-            <input asp-for="ConfirmPassword" class="form-control" type="password" autocomplete="new-password" placeholder="Repeat password" />
-            <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
-        </div>
+            <div class="form-group">
+                <label class="form-label" asp-for="DisplayName">Full Name</label>
+                <div class="input-wrap">
+                    <i class="fas fa-user input-icon-left"></i>
+                    <input asp-for="DisplayName" class="form-control" autocomplete="name" placeholder="John Doe" />
+                </div>
+                <span asp-validation-for="DisplayName" class="field-validation-error"></span>
+            </div>
 
-        <button class="btn btn-primary" style="width:100%" type="submit">
-            <i class="fas fa-user-plus"></i> Register
-        </button>
-    </form>
+            <div class="form-group">
+                <label class="form-label" asp-for="Email">Email Address</label>
+                <div class="input-wrap">
+                    <i class="fas fa-envelope input-icon-left"></i>
+                    <input asp-for="Email" class="form-control" type="email" autocomplete="email" placeholder="you@example.com" />
+                </div>
+                <span asp-validation-for="Email" class="field-validation-error"></span>
+            </div>
 
-    <div class="text-center mt-2 text-muted">— or —</div>
+            <div class="form-group">
+                <label class="form-label" asp-for="Password">Password</label>
+                <div class="input-wrap">
+                    <i class="fas fa-key input-icon-left"></i>
+                    <input asp-for="Password" id="regPassword" class="form-control" style="padding-right: 2.75rem;" type="password" autocomplete="new-password" placeholder="Min 6 chars, 1 upper, 1 lower, 1 number" />
+                    <button type="button" class="pwd-toggle" onclick="togglePassword('regPassword', this)" aria-label="Show or hide password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+                <span asp-validation-for="Password" class="field-validation-error"></span>
+            </div>
 
-    <form method="post" asp-action="ExternalLogin" class="mt-1">
-        @Html.AntiForgeryToken()
-        <button class="btn btn-ghost" style="width:100%" type="submit">
-            <i class="fab fa-google" style="color:#ea4335;"></i>
-            Sign up with Google
-        </button>
-    </form>
+            <div class="form-group">
+                <label class="form-label" asp-for="ConfirmPassword">Confirm Password</label>
+                <div class="input-wrap">
+                    <i class="fas fa-shield-alt input-icon-left"></i>
+                    <input asp-for="ConfirmPassword" id="regConfirmPassword" class="form-control" style="padding-right: 2.75rem;" type="password" autocomplete="new-password" placeholder="Re-enter your password" />
+                    <button type="button" class="pwd-toggle" onclick="togglePassword('regConfirmPassword', this)" aria-label="Show or hide confirm password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+                <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
+            </div>
 
-    <p class="text-center mt-3 text-muted">
-        Already have an account? <a asp-action="Login">Login</a>
-    </p>
+            <button class="btn btn-primary mt-1 auth-submit-btn" type="submit">
+                <i class="fas fa-user-plus"></i> Create Account
+            </button>
+        </form>
+
+        <div class="auth-divider auth-stagger-3">or</div>
+
+        <form method="post" asp-action="ExternalLogin" class="auth-stagger-3">
+            @Html.AntiForgeryToken()
+            <button class="btn-google" type="submit">
+                <svg class="google-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                    <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z" />
+                    <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z" />
+                    <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+                </svg>
+                Sign up with Google
+            </button>
+        </form>
+
+        <p class="auth-footer auth-stagger-4">
+            Already have an account? <a asp-action="Login">Sign in</a>
+        </p>
+    </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (!input) return;
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            if (icon) icon.className = isPwd ? 'fas fa-eye-slash' : 'fas fa-eye';
+        }
+    </script>
 }

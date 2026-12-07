@@ -1,6 +1,145 @@
 ﻿@{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<style>
+    .legal-page {
+        max-width: 900px;
+        margin: 1.5rem auto 3rem;
+    }
+
+    .legal-hero {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+
+    .legal-hero-icon {
+        width: 60px;
+        height: 60px;
+        margin: 0 auto 1rem;
+        border-radius: 16px;
+        background: var(--brand-gradient);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 1.5rem;
+        box-shadow: 0 8px 22px rgba(124, 58, 237, 0.28);
+    }
+
+    .legal-hero h1 {
+        font-size: clamp(1.65rem, 3vw, 2.2rem);
+        font-weight: 800;
+        margin-bottom: 0.4rem;
+        color: var(--text);
+    }
+
+    .legal-hero p {
+        color: var(--muted);
+        font-size: 0.92rem;
+    }
+
+    .legal-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg, 18px);
+        padding: 2rem 2.25rem;
+        box-shadow: var(--shadow);
+        line-height: 1.7;
+        color: var(--text);
+    }
+
+        .legal-card h2 {
+            font-size: 1.15rem;
+            font-weight: 800;
+            margin-top: 1.65rem;
+            margin-bottom: 0.55rem;
+            color: var(--accent, #7c3aed);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+            .legal-card h2:first-child {
+                margin-top: 0;
+            }
+
+        .legal-card p,
+        .legal-card li {
+            font-size: 0.95rem;
+            color: var(--text);
+            opacity: 0.9;
+        }
+
+        .legal-card ul {
+            padding-left: 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .legal-card li {
+            margin-bottom: 0.45rem;
+        }
+
+    .legal-highlight {
+        background: var(--brand-gradient-soft, rgba(124, 58, 237, 0.08));
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        margin: 1.25rem 0;
+        font-size: 0.92rem;
+    }
+
+    @@media (max-width: 640px) {
+        .legal-card {
+            padding: 1.4rem 1.25rem;
+        }
+    }
+</style>
+
+<div class="legal-page">
+    <div class="legal-hero">
+        <div class="legal-hero-icon"><i class="fas fa-user-shield"></i></div>
+        <h1>Privacy Policy</h1>
+        <p>Last updated: December 2026 &bull; ALL In One — Images &amp; Doc Tools</p>
+    </div>
+
+    <div class="legal-card">
+        <h2><i class="fas fa-info-circle"></i> 1. Who We Are</h2>
+        <p>
+            <strong>ALL In One — Images &amp; Doc Tools</strong> (accessible at <strong>allinoneimagetools.runasp.net</strong>)
+            is an online document conversion, file compression, AI background removal, and ERP photo formatting platform.
+            This Privacy Policy explains how we handle uploaded files, account credentials, and technical data when you use our tools.
+        </p>
+
+        <div class="legal-highlight">
+            <strong>Key Privacy Commitment:</strong> Original files you upload are processed directly in memory—not saved to an upload archive—and converted output files are automatically purged from temporary server storage after <strong>30 minutes</strong>.
+        </div>
+
+        <h2><i class="fas fa-file-upload"></i> 2. How We Process Your Files</h2>
+        <ul>
+            <li><strong>Direct Stream Processing:</strong> When you upload Word (<code>.doc</code>, <code>.docx</code>), PDF (<code>.pdf</code>), Excel (<code>.xls</code>, <code>.xlsx</code>), PowerPoint (<code>.ppt</code>, <code>.pptx</code>), or image files (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.webp</code>, <code>.gif</code>), our server reads the file stream directly in memory to perform your requested operation.</li>
+            <li><strong>30-Minute Temporary Output Retention:</strong> Generated output files (Standard 1X and 2X High Quality variants) are stored temporarily with randomized unique identifiers solely so you can preview or download them—including if you sign in to download the 2X High Quality version—and are automatically deleted after 30 minutes.</li>
+            <li><strong>No Content Inspection, Training, or Resale:</strong> We do not read, index, train AI models on, or share your documents or photos with third parties.</li>
+        </ul>
+
+        <h2><i class="fas fa-user-lock"></i> 3. Account &amp; Authentication Information</h2>
+        <ul>
+            <li><strong>Guest Access Without Registration:</strong> All core tools—including Standard (1X) conversions, Image/PDF/Word compressors, ERP 35 &times; 45 mm photo formatting, and AI background removal—can be used without creating an account.</li>
+            <li><strong>Registered &amp; Google Sign-In Accounts:</strong> If you register with email or sign in using Google OAuth to unlock 2X High Quality downloads, we store only your display name, email address, and encrypted authentication credentials.</li>
+            <li><strong>Transactional Emails:</strong> We send email notifications strictly for account creation welcome messages, 6-digit password-reset OTP codes (valid for 15 minutes), and password-change security alerts.</li>
+        </ul>
+
+        <h2><i class="fas fa-cookie-bite"></i> 4. Cookies, Sessions &amp; Analytics</h2>
+        <ul>
+            <li><strong>Essential Security Cookies:</strong> We use HTTP-only authentication cookies (<code>AllInOneAuth</code>), anti-forgery request tokens, and encrypted short-lived OTP cookies to protect your session.</li>
+            <li><strong>Theme Preference:</strong> Your light/dark mode choice is stored locally in your browser (<code>localStorage</code>).</li>
+            <li><strong>Aggregate Visitor Statistics:</strong> We record anonymous aggregate counts (total visitors, daily visitors, and active sessions) to monitor site reliability and capacity.</li>
+        </ul>
+
+        <h2><i class="fas fa-shield-alt"></i> 5. Security &amp; Contact</h2>
+        <p>
+            All traffic is served over encrypted HTTPS, and every uploaded file undergoes file-header signature verification
+            before processing. If you have privacy questions or requests regarding your account data, contact us at
+            <strong>allinoneteam00@gmail.com</strong>.
+        </p>
+    </div>
+</div>

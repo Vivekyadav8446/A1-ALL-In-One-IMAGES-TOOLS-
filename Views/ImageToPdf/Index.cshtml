@@ -1,45 +1,179 @@
 ﻿@{
+    Layout = "_ToolForm";
     ViewData["Title"] = "Image to PDF";
+    ViewBag.IconClass = "fas fa-images";
+    ViewBag.Subtitle = "Upload single or multiple JPG, PNG, or WEBP images and combine them into one PDF.";
+    ViewBag.FormAction = "/ImageToPdf/Convert";
+    ViewBag.InputName = "files";
+    ViewBag.Multiple = true;
+    ViewBag.Accept = ".jpg,.jpeg,.png,.webp,.gif";
+    ViewBag.Hint = "Select 1 or multiple JPG, PNG, WEBP images";
+    ViewBag.Limit = "Max 100 MB total. Single or multiple images supported.";
+    ViewBag.MaxMb = 100;
+    ViewBag.ButtonText = "Convert to PDF";
+    ViewBag.ResultTitle = "PDF Created Successfully";
 }
 
-<h2>Image to PDF</h2>
-<p class="text-muted">Upload multiple JPGs or PNGs and combine them into a single PDF.</p>
-
-<form id="toolForm" class="card" enctype="multipart/form-data" novalidate>
-    @Html.AntiForgeryToken()
+@section FormFields {
     <div class="form-group">
-        <label class="form-label">Select Images</label>
-        <input type="file" name="files" class="form-control" accept="image/*" multiple required />
-        <small class="text-muted">You can select multiple files at once.</small>
+        <label class="form-label">PDF Page Size</label>
+        <select name="pageSize" class="form-select">
+            <option value="normal" selected>Normal Size (A4)</option>
+            <option value="original">Original</option>
+        </select>
+        <small class="text-muted">Choose Normal Size (A4) for printing, or Original to match each photo's exact proportions.</small>
     </div>
-    <button type="submit" class="btn btn-primary mt-2">Convert to PDF</button>
-</form>
 
-<div id="result" class="result-box" style="display:none;"></div>
+    <div id="selectedImagesSection" class="form-group" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+            <label class="form-label" style="margin:0;">
+                Selected Images (<span id="selectedImgCount">0</span>)
+            </label>
+            <button type="button" id="addMoreImagesBtn" class="btn btn-outline" style="padding:0.3rem 0.7rem; font-size:0.8rem;">
+                <i class="fas fa-plus"></i> Add More
+            </button>
+        </div>
 
-@section Scripts {
+        <div id="imagePreviewGrid"
+             style="display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:0.75rem; padding:0.75rem; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm);">
+        </div>
+    </div>
+
     <script>
-        document.getElementById('toolForm').addEventListener('submit', async e => {
-            e.preventDefault();
-            const btn = e.target.querySelector('button[type=submit]');
-            btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Processing…';
+        (function () {
+            const urlApi = window.URL || window.webkitURL;
+            const fileInput = document.getElementById('fileInput');
+            const removeAllBtn = document.getElementById('removeFile');
+            const section = document.getElementById('selectedImagesSection');
+            const countSpan = document.getElementById('selectedImgCount');
+            const grid = document.getElementById('imagePreviewGrid');
+            const addMoreBtn = document.getElementById('addMoreImagesBtn');
 
-            const fd = new FormData(e.target);
-            const r = await fetch('/ImageToPdf/Convert', { method: 'POST', body: fd });
-            const d = await r.json();
+            let selectedFiles = [];
+            let activeBlobUrls = [];
+            let appendMode = false;
 
-            const box = document.getElementById('result');
-            box.style.display = 'block';
-            if (!d.ok) {
-                box.innerHTML = `<div class="alert alert-danger">${d.message}</div>`;
-            } else {
-                box.innerHTML = `<div class="card mt-3"><h3>PDF Ready!</h3>
-                    <p class="text-muted">Size: ${(d.sizeBytes/1024).toFixed(1)} KB</p>
-                    <div class="row-actions">
-                        <a class="btn btn-success" href="/Download/Normal?fileId=${d.fileId}&ext=${d.extension}">Download</a>
-                    </div></div>`;
+            function revokeAllBlobUrls() {
+                if (urlApi && typeof urlApi.revokeObjectURL === 'function') {
+                    activeBlobUrls.forEach(u => {
+                        try { urlApi.revokeObjectURL(u); } catch (_) { }
+                    });
+                }
+                activeBlobUrls = [];
             }
-            btn.disabled = false; btn.textContent = 'Convert to PDF';
-        });
+
+            addMoreBtn?.addEventListener('click', () => {
+                appendMode = true;
+                fileInput.click();
+            });
+
+            fileInput?.addEventListener('change', () => {
+                const incoming = Array.from(fileInput.files || []);
+                if (appendMode && selectedFiles.length > 0) {
+                    selectedFiles = selectedFiles.concat(incoming);
+                } else {
+                    selectedFiles = incoming;
+                }
+                appendMode = false;
+                syncFileInputAndRender();
+            });
+
+            removeAllBtn?.addEventListener('click', () => {
+                selectedFiles = [];
+                renderPreviewGrid();
+            });
+
+            function syncFileInputAndRender() {
+                const dt = new DataTransfer();
+                selectedFiles.forEach(f => dt.items.add(f));
+                fileInput.files = dt.files;
+
+                const chip = document.getElementById('uploadFile');
+                const zone = document.getElementById('uploadZone');
+                const nameEl = document.getElementById('fileName');
+                const sizeEl = document.getElementById('fileSize');
+
+                if (selectedFiles.length === 0) {
+                    zone.classList.remove('has-file');
+                    chip.hidden = true;
+                } else {
+                    zone.classList.add('has-file');
+                    chip.hidden = false;
+                    const totalBytes = selectedFiles.reduce((acc, f) => acc + f.size, 0);
+                    const kb = (totalBytes / 1024).toFixed(1);
+                    const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+                    nameEl.textContent = selectedFiles.length === 1
+                        ? selectedFiles[0].name
+                        : `${selectedFiles.length} images ready`;
+                    sizeEl.textContent = `Total: ${kb} KB (${mb} MB)`;
+                }
+
+                renderPreviewGrid();
+            }
+
+            function renderPreviewGrid() {
+                revokeAllBlobUrls();
+                grid.innerHTML = '';
+
+                if (!selectedFiles.length) {
+                    section.style.display = 'none';
+                    countSpan.textContent = '0';
+                    return;
+                }
+
+                section.style.display = 'block';
+                countSpan.textContent = selectedFiles.length.toString();
+
+                selectedFiles.forEach((file, index) => {
+                    const kb = (file.size / 1024).toFixed(1);
+                    const card = document.createElement('div');
+                    card.style.cssText = 'position:relative; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface); display:flex; flex-direction:column;';
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.title = 'Remove image';
+                    removeBtn.style.cssText = 'position:absolute; top:5px; right:5px; width:24px; height:24px; border-radius:50%; border:none; background:rgba(15,23,42,0.75); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.75rem; z-index:2;';
+                    removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+                    removeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        selectedFiles.splice(index, 1);
+                        syncFileInputAndRender();
+                    });
+
+                    const badge = document.createElement('span');
+                    badge.style.cssText = 'position:absolute; top:5px; left:5px; padding:1px 6px; border-radius:4px; background:rgba(109,40,217,0.85); color:#fff; font-size:0.7rem; font-weight:600; z-index:2;';
+                    badge.textContent = `#${index + 1}`;
+
+                    const img = document.createElement('img');
+                    img.alt = file.name;
+                    img.style.cssText = 'width:100%; height:110px; object-fit:cover; display:block;';
+
+                    if (urlApi && typeof urlApi.createObjectURL === 'function') {
+                        const blobUrl = urlApi.createObjectURL(file);
+                        activeBlobUrls.push(blobUrl);
+                        img.src = blobUrl;
+                    } else {
+                        const reader = new FileReader();
+                        reader.onload = e => { img.src = e.target.result; };
+                        reader.readAsDataURL(file);
+                    }
+
+                    const meta = document.createElement('div');
+                    meta.style.cssText = 'padding:0.4rem 0.5rem; font-size:0.75rem;';
+                    meta.innerHTML = `
+                        <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;" title="${file.name}">
+                            ${file.name}
+                        </div>
+                        <div class="text-muted">${kb} KB</div>
+                    `;
+
+                    card.appendChild(removeBtn);
+                    card.appendChild(badge);
+                    card.appendChild(img);
+                    card.appendChild(meta);
+                    grid.appendChild(card);
+                });
+            }
+        })();
     </script>
 }
