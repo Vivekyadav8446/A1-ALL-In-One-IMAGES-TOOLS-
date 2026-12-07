@@ -1,94 +1,114 @@
 ﻿using AllInOne.Services;
-using AllInOne.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AllInOne.Controllers;
 
 public class ConvertController : Controller
 {
-    private readonly ConversionService _conv;
+    private readonly ConversionService _convert;
     private readonly FileStorageService _storage;
+    private readonly PdfHighQualityEnhancer _enhancer;
 
-    public ConvertController(ConversionService conv, FileStorageService storage)
+    private const long MaxUploadBytes = 104_857_600; // 100 MB
+
+    public ConvertController(
+        ConversionService convert,
+        FileStorageService storage,
+        PdfHighQualityEnhancer enhancer)
     {
-        _conv = conv; _storage = storage;
+        _convert = convert;
+        _storage = storage;
+        _enhancer = enhancer;
     }
 
-    [HttpGet]
-    public IActionResult Index() => View(); // Word to PDF Page
-
-    [HttpGet]
-    public IActionResult PdfToWord() => View(); // PDF to Word Page
+    [HttpGet] public IActionResult Index() => View();
+    [HttpGet] public IActionResult PdfToWord() => View();
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Convert(ConvertRequest req)
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    public async Task<IActionResult> WordToPdf(IFormFile file)
     {
-        if (req.File == null || req.File.Length == 0)
-            return BadRequest(new { ok = false, message = "No file uploaded." });
+        var check = FileValidationService.Validate(file, new[] { ".docx", ".doc" }, MaxUploadBytes);
+        if (!check.IsValid)
+            return BadRequest(new { ok = false, message = check.ErrorMessage });
 
-        if (req.File.Length > 50L * 1024 * 1024)
-            return BadRequest(new { ok = false, message = "Max upload size is 50 MB." });
-
-        var ext = Path.GetExtension(req.File.FileName).ToLowerInvariant();
-        bool isPdf = ext == ".pdf";
-        bool isWord = ext == ".doc" || ext == ".docx";
-
-        if (req.ConversionType == "pdf2word" && !isPdf)
-            return BadRequest(new { ok = false, message = "PDF → Word requires a .pdf file." });
-        if (req.ConversionType == "word2pdf" && !isWord)
-            return BadRequest(new { ok = false, message = "Word → PDF requires a .doc or .docx file." });
-
-        var inputPath = await _storage.SaveUploadAsync(req.File);
-        var fileId = Path.GetFileNameWithoutExtension(inputPath);
+        _storage.CleanupExpiredFiles();
+        string fileId = Guid.NewGuid().ToString("N");
 
         try
         {
-            if (req.ConversionType == "pdf2word")
+            byte[] normalBytes;
+            byte[] rawHighBytes;
+
+            await using (var stream = file.OpenReadStream())
             {
-                byte[] docx;
-                await using (var fs = new FileStream(inputPath, FileMode.Open))
-                    docx = _conv.PdfToWord(fs);
-
-                await System.IO.File.WriteAllBytesAsync(
-                    _storage.BuildOutputPath(fileId, "preview", ".docx"), docx);
-
-                return Json(new ToolResult
-                {
-                    Ok = true,
-                    FileId = fileId,
-                    Extension = ".docx",
-                    Downloadable = false,
-                    SizeBytes = docx.LongLength,
-                    Message = "PDF → Word preview ready. Download is disabled by policy."
-                });
+                normalBytes = _convert.WordToPdf(stream, highQuality: false, check.Extension);
+                stream.Position = 0;
+                rawHighBytes = _convert.WordToPdf(stream, highQuality: true, check.Extension);
             }
-            else
+
+            byte[] highBytes = _enhancer.Ensure2XPdf(normalBytes, rawHighBytes);
+
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", ".pdf"), normalBytes);
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", ".pdf"), highBytes);
+
+            return Json(new
             {
-                byte[] normal, high;
-                await using (var fs = new FileStream(inputPath, FileMode.Open))
-                {
-                    normal = _conv.WordToPdf(fs, false); fs.Position = 0;
-                    high = _conv.WordToPdf(fs, true);
-                }
-                await System.IO.File.WriteAllBytesAsync(
-                    _storage.BuildOutputPath(fileId, "normal", ".pdf"), normal);
-                await System.IO.File.WriteAllBytesAsync(
-                    _storage.BuildOutputPath(fileId, "high", ".pdf"), high);
-
-                return Json(new ToolResult
-                {
-                    Ok = true,
-                    FileId = fileId,
-                    Extension = ".pdf",
-                    Downloadable = true,
-                    FileName = Path.GetFileNameWithoutExtension(req.File.FileName),
-                    SizeBytes = normal.LongLength
-                });
-            }
+                ok = true,
+                fileId,
+                extension = ".pdf",
+                sizeBytes = normalBytes.LongLength,
+                highSizeBytes = highBytes.LongLength
+            });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Conversion failed: " + ex.Message });
+            return StatusCode(500, new { ok = false, message = "Word to PDF error: " + ex.Message });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    public async Task<IActionResult> PdfToWord(IFormFile file)
+    {
+        var check = FileValidationService.Validate(file, new[] { ".pdf" }, MaxUploadBytes);
+        if (!check.IsValid)
+            return BadRequest(new { ok = false, message = check.ErrorMessage });
+
+        _storage.CleanupExpiredFiles();
+        string fileId = Guid.NewGuid().ToString("N");
+
+        try
+        {
+            byte[] normalBytes;
+            byte[] rawHighBytes;
+
+            await using (var stream = file.OpenReadStream())
+            {
+                normalBytes = _convert.PdfToWord(stream, highQuality: false);
+                stream.Position = 0;
+                rawHighBytes = _convert.PdfToWord(stream, highQuality: true);
+            }
+
+            byte[] highBytes = PdfHighQualityEnhancer.Ensure2XNonPdf(normalBytes, rawHighBytes);
+
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", ".docx"), normalBytes);
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", ".docx"), highBytes);
+
+            return Json(new
+            {
+                ok = true,
+                fileId,
+                extension = ".docx",
+                sizeBytes = normalBytes.LongLength,
+                highSizeBytes = highBytes.LongLength
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { ok = false, message = "PDF to Word error: " + ex.Message });
         }
     }
 }

@@ -6,71 +6,65 @@ namespace AllInOne.Controllers;
 
 public class ImageResizeController : Controller
 {
-    private static readonly string[] AllowedExt = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
-    private readonly ImageResizeService _img;
+    private readonly ImageResizeService _resizeService;
     private readonly FileStorageService _storage;
 
-    public ImageResizeController(ImageResizeService img, FileStorageService storage)
+    private static readonly string[] AllowedImageExt = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
+    private const long MaxUploadBytes = 52_428_800; // 50 MB
+
+    public ImageResizeController(ImageResizeService resizeService, FileStorageService storage)
     {
-        _img = img; _storage = storage;
+        _resizeService = resizeService;
+        _storage = storage;
     }
 
-    [HttpGet] public IActionResult Index() => View();
+    [HttpGet]
+    public IActionResult Index() => View();
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Resize(ImageResizeRequest req)
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    public async Task<IActionResult> Process(ImageResizeRequest req)
     {
-        if (req.File == null || req.File.Length == 0)
-            return BadRequest(new { ok = false, message = "No file uploaded." });
+        var check = FileValidationService.Validate(req?.File, AllowedImageExt, MaxUploadBytes);
+        if (!check.IsValid)
+            return BadRequest(new { ok = false, message = check.ErrorMessage });
 
-        if (req.File.Length > 50L * 1024 * 1024)
-            return BadRequest(new { ok = false, message = "Max upload size is 50 MB." });
-
-        var ext = Path.GetExtension(req.File.FileName).ToLowerInvariant();
-        if (!AllowedExt.Contains(ext))
-            return BadRequest(new { ok = false, message = "Allowed: jpg, jpeg, png, webp, gif." });
-
-        bool byKb = req.TargetKb.HasValue && req.TargetKb.Value > 0;
-        if (byKb && (req.TargetKb!.Value < 5 || req.TargetKb > 50000))
-            return BadRequest(new { ok = false, message = "Target KB must be between 5 and 50000." });
-        if (!byKb)
-        {
-            if ((!req.Width.HasValue || req.Width <= 0) &&
-                (!req.Height.HasValue || req.Height <= 0))
-                return BadRequest(new { ok = false, message = "Provide width, height, or target KB." });
-
-            if (req.Width is > 10000 || req.Height is > 10000)
-                return BadRequest(new { ok = false, message = "Max dimension is 10000 px." });
-        }
-
-        var inputPath = await _storage.SaveUploadAsync(req.File);
-        var fileId = Path.GetFileNameWithoutExtension(inputPath);
+        _storage.CleanupExpiredFiles();
+        string fileId = Guid.NewGuid().ToString("N");
+        string outExt = check.Extension;
 
         try
         {
-            byte[] result;
-            await using (var fs = new FileStream(inputPath, FileMode.Open))
-                result = byKb
-                    ? _img.ResizeToTargetKb(fs, ext, req.TargetKb!.Value)
-                    : _img.Resize(fs, ext, req.Width, req.Height, req.KeepAspect);
-
-            var outExt = byKb ? ".jpg" : ext;
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), result);
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), result);
-
-            return Json(new ToolResult
+            byte[] resizedBytes;
+            await using (var stream = req!.File.OpenReadStream())
             {
-                Ok = true,
-                FileId = fileId,
-                Extension = outExt,
-                Downloadable = true,
-                FileName = Path.GetFileNameWithoutExtension(req.File.FileName),
-                SizeBytes = result.LongLength
+                if (req.TargetKb.HasValue && req.TargetKb.Value > 0)
+                {
+                    outExt = ".jpg";
+                    resizedBytes = _resizeService.ResizeToTargetKb(stream, outExt, req.TargetKb.Value);
+                }
+                else
+                {
+                    resizedBytes = _resizeService.Resize(stream, outExt, req.Width, req.Height, req.KeepAspect);
+                }
+            }
+
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), resizedBytes);
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), resizedBytes);
+
+            return Json(new
+            {
+                ok = true,
+                fileId,
+                extension = outExt,
+                sizeBytes = resizedBytes.LongLength,
+                highSizeBytes = resizedBytes.LongLength
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Resize failed: " + ex.Message });
+            return StatusCode(500, new { ok = false, message = "Image resize failed: " + ex.Message });
         }
     }
 }

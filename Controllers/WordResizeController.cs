@@ -6,58 +6,58 @@ namespace AllInOne.Controllers;
 
 public class WordResizeController : Controller
 {
-    private readonly WordResizeService _word;
+    private readonly WordResizeService _wordResizeService;
     private readonly FileStorageService _storage;
 
-    public WordResizeController(WordResizeService word, FileStorageService storage)
+    private static readonly string[] AllowedWordExt = { ".docx", ".doc" };
+    private const long MaxUploadBytes = 52_428_800; // 50 MB
+
+    public WordResizeController(WordResizeService wordResizeService, FileStorageService storage)
     {
-        _word = word; _storage = storage;
+        _wordResizeService = wordResizeService;
+        _storage = storage;
     }
 
-    [HttpGet] public IActionResult Index() => View();
+    [HttpGet]
+    public IActionResult Index() => View();
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Resize(WordResizeRequest req)
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    public async Task<IActionResult> Process(WordResizeRequest req)
     {
-        if (req.File == null || req.File.Length == 0)
-            return BadRequest(new { ok = false, message = "No file uploaded." });
+        var check = FileValidationService.Validate(req?.File, AllowedWordExt, MaxUploadBytes);
+        if (!check.IsValid)
+            return BadRequest(new { ok = false, message = check.ErrorMessage });
 
-        if (req.File.Length > 50L * 1024 * 1024)
-            return BadRequest(new { ok = false, message = "Max upload size is 50 MB." });
-
-        var ext = Path.GetExtension(req.File.FileName).ToLowerInvariant();
-        if (ext != ".doc" && ext != ".docx")
-            return BadRequest(new { ok = false, message = "Please upload a .doc or .docx file." });
-
-        if (req.TargetKb < 10 || req.TargetKb > 50000)
-            return BadRequest(new { ok = false, message = "Target KB must be between 10 and 50000." });
-
-        var inputPath = await _storage.SaveUploadAsync(req.File);
-        var fileId = Path.GetFileNameWithoutExtension(inputPath);
+        _storage.CleanupExpiredFiles();
+        string fileId = Guid.NewGuid().ToString("N");
         const string outExt = ".docx";
 
         try
         {
-            byte[] result;
-            await using (var fs = new FileStream(inputPath, FileMode.Open))
-                result = _word.ResizeToTargetKb(fs, req.TargetKb);
-
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), result);
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), result);
-
-            return Json(new ToolResult
+            byte[] resizedBytes;
+            await using (var stream = req!.File.OpenReadStream())
             {
-                Ok = true,
-                FileId = fileId,
-                Extension = outExt,
-                Downloadable = true,
-                FileName = Path.GetFileNameWithoutExtension(req.File.FileName),
-                SizeBytes = result.LongLength
+                int targetKb = req.TargetKb > 0 ? req.TargetKb : 500;
+                resizedBytes = _wordResizeService.ResizeToTargetKb(stream, targetKb);
+            }
+
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), resizedBytes);
+            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), resizedBytes);
+
+            return Json(new
+            {
+                ok = true,
+                fileId,
+                extension = outExt,
+                sizeBytes = resizedBytes.LongLength,
+                highSizeBytes = resizedBytes.LongLength
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Resize failed: " + ex.Message });
+            return StatusCode(500, new { ok = false, message = "Word resize failed: " + ex.Message });
         }
     }
 }

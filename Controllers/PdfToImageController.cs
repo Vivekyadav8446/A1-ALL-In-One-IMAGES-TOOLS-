@@ -1,7 +1,7 @@
-﻿using AllInOne.Services;
+﻿using System.IO.Compression;
+using AllInOne.Services;
 using AllInOne.ViewModels;
 using Microsoft.AspNetCore.Mvc;
-using System.IO.Compression;
 
 namespace AllInOne.Controllers;
 
@@ -9,6 +9,9 @@ public class PdfToImageController : Controller
 {
     private readonly PdfToImageService _pdfToImageService;
     private readonly FileStorageService _storage;
+
+    private static readonly string[] AllowedPdfExt = { ".pdf" };
+    private const long MaxUploadBytes = 104_857_600; // 100 MB
 
     public PdfToImageController(PdfToImageService pdfToImageService, FileStorageService storage)
     {
@@ -20,24 +23,28 @@ public class PdfToImageController : Controller
     public IActionResult Index() => View();
 
     [HttpPost, ValidateAntiForgeryToken]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
     public async Task<IActionResult> Process(PdfToImageRequest req)
     {
-        if (req.File == null || req.File.Length == 0)
-            return BadRequest(new { ok = false, message = "No file uploaded." });
+        var check = FileValidationService.Validate(req?.File, AllowedPdfExt, MaxUploadBytes);
+        if (!check.IsValid)
+            return BadRequest(new { ok = false, message = check.ErrorMessage });
 
-        if (Path.GetExtension(req.File.FileName).ToLowerInvariant() != ".pdf")
-            return BadRequest(new { ok = false, message = "Please upload a PDF file." });
-
-        var inputPath = await _storage.SaveUploadAsync(req.File);
-        var fileId = Path.GetFileNameWithoutExtension(inputPath);
+        _storage.CleanupExpiredFiles();
+        string fileId = Guid.NewGuid().ToString("N");
 
         try
         {
             List<byte[]> images;
-            await using (var fs = new FileStream(inputPath, FileMode.Open))
-                images = _pdfToImageService.ConvertPdfToImages(fs);
+            await using (var stream = req!.File.OpenReadStream())
+            {
+                images = _pdfToImageService.ConvertPdfToImages(stream);
+            }
 
-            // Save images to App_Data/converted for downloading later
+            if (images.Count == 0)
+                return BadRequest(new { ok = false, message = "No pages could be extracted from the uploaded PDF." });
+
             var imageUrls = new List<string>();
             for (int i = 0; i < images.Count; i++)
             {
@@ -45,32 +52,37 @@ public class PdfToImageController : Controller
                 var imgPath = Path.Combine(_storage.ConvertedDir, imgFileName);
 
                 await System.IO.File.WriteAllBytesAsync(imgPath, images[i]);
-
-                // Add to list for the frontend UI
                 imageUrls.Add($"/Download/PdfImage?fileId={fileId}&page={i + 1}");
             }
 
             return Json(new
             {
                 ok = true,
-                fileId = fileId,
+                fileId,
                 pageCount = images.Count,
                 images = imageUrls
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Conversion failed: " + ex.Message });
+            return StatusCode(500, new { ok = false, message = "PDF to Image conversion failed: " + ex.Message });
         }
     }
 
     [HttpGet]
     public IActionResult DownloadZip(string fileId, int pageCount)
     {
+        if (string.IsNullOrWhiteSpace(fileId) || pageCount <= 0)
+            return BadRequest("Invalid download parameters.");
+
         var folderPath = _storage.ConvertedDir;
-        var zipName = $"PDF_Images_{fileId.Substring(0, 6)}.zip";
+        var zipName = $"PDF_Images_{fileId[..Math.Min(6, fileId.Length)]}.zip";
         var zipPath = Path.Combine(folderPath, zipName);
 
+        if (System.IO.File.Exists(zipPath))
+            System.IO.File.Delete(zipPath);
+
+        int addedCount = 0;
         using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
             for (int i = 1; i <= pageCount; i++)
@@ -79,9 +91,13 @@ public class PdfToImageController : Controller
                 if (System.IO.File.Exists(imgPath))
                 {
                     zip.CreateEntryFromFile(imgPath, $"Page_{i}.jpg");
+                    addedCount++;
                 }
             }
         }
+
+        if (addedCount == 0)
+            return NotFound("Converted images expired. Please convert the PDF again.");
 
         return PhysicalFile(zipPath, "application/zip", zipName);
     }

@@ -2,16 +2,72 @@ using AllInOne.Models;
 using AllInOne.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Database Connection
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+// Ensure App_Data exists for converted outputs, DataProtection keys, and fallback SQLite storage
+var appDataDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data");
+Directory.CreateDirectory(appDataDir);
+
+// Persist OAuth state & cookie encryption keys across IIS worker recycles
+var keysDir = Path.Combine(appDataDir, "keys");
+Directory.CreateDirectory(keysDir);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
+    .SetApplicationName("AllInOne");
+
+// 0. Global 100 MB Upload Limits (Kestrel + Multipart Forms)
+builder.Services.Configure<KestrelServerOptions>(options =>
+{
+    options.Limits.MaxRequestBodySize = 104_857_600; // 100 MB
+});
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.ValueLengthLimit = int.MaxValue;
+    options.MultipartBodyLengthLimit = 104_857_600; // 100 MB
+    options.MultipartHeadersLengthLimit = int.MaxValue;
+});
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+});
+
+// Forwarded headers configuration for reverse-proxy / shared IIS hosting (runasp.net)
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// 1. Database Connection (PostgreSQL if configured for production, otherwise SQLite in App_Data)
+var connStr = builder.Configuration.GetConnectionString("DefaultConnection");
+bool useSqliteFallback = string.IsNullOrWhiteSpace(connStr) ||
+                         (!builder.Environment.IsDevelopment() &&
+                          (connStr.Contains("localhost", StringComparison.OrdinalIgnoreCase) ||
+                           connStr.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase)));
+
+if (useSqliteFallback)
+{
+    var sqlitePath = Path.Combine(appDataDir, "allinone.db");
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseSqlite($"Data Source={sqlitePath}"));
+}
+else
+{
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseNpgsql(connStr));
+}
 
 // 2. Identity & Security Configuration
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(o =>
@@ -21,42 +77,38 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(o =>
     o.Password.RequireLowercase = true;
     o.Password.RequireUppercase = true;
     o.User.RequireUniqueEmail = true;
+    o.SignIn.RequireConfirmedAccount = false;
+    o.SignIn.RequireConfirmedEmail = false;
     o.Lockout.MaxFailedAccessAttempts = 5;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 })
 .AddEntityFrameworkStores<AppDbContext>()
 .AddDefaultTokenProviders();
 
-// 3. Secure Cookie Configuration + IP BINDING
+// 3. Cookie Configuration (Compatible with reverse-proxy load balancers)
 builder.Services.ConfigureApplicationCookie(options =>
 {
-    options.Cookie.Name = "__Host-AllInOneAuth";
+    options.Cookie.Name = "AllInOneAuth";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Account/Login";
     options.ExpireTimeSpan = TimeSpan.FromHours(2);
-
-    options.Events.OnValidatePrincipal = async context =>
-    {
-        if (context.Principal?.Identity?.IsAuthenticated == true)
-        {
-            var tokenIp = context.Principal.FindFirst("LoginIp")?.Value;
-            var currentIp = context.HttpContext.Connection.RemoteIpAddress?.ToString();
-
-            if (!string.IsNullOrEmpty(tokenIp) && tokenIp != currentIp)
-            {
-                context.RejectPrincipal();
-                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-            }
-        }
-    };
+    options.SlidingExpiration = true;
 });
 
-// 4. JWT & Google Authentication
+builder.Services.ConfigureExternalCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+});
+
+// 4. JWT & Optional Google Authentication
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "YourSuperSecretKeyHereAtLeast32CharactersLongForJWT!";
-builder.Services.AddAuthentication(options =>
+var authBuilder = builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
     options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
@@ -73,13 +125,22 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = builder.Configuration["Jwt:Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
-})
-.AddGoogle(o =>
-{
-    o.ClientId = builder.Configuration["Authentication:Google:ClientId"]!;
-    o.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"]!;
-    o.SignInScheme = IdentityConstants.ExternalScheme;
 });
+
+var googleClientId = builder.Configuration["Authentication:Google:ClientId"]?.Trim();
+var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"]?.Trim();
+if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret))
+{
+    authBuilder.AddGoogle(o =>
+    {
+        o.ClientId = googleClientId;
+        o.ClientSecret = googleClientSecret;
+        o.SignInScheme = IdentityConstants.ExternalScheme;
+        o.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        o.SaveTokens = true;
+    });
+}
 
 // 5. Services
 builder.Services.AddScoped<TokenService>();
@@ -95,13 +156,16 @@ builder.Services.AddScoped<ErpImageService>();
 builder.Services.AddScoped<ImageToPdfService>();
 builder.Services.AddScoped<ExcelPdfService>();
 builder.Services.AddScoped<PptPdfService>();
+builder.Services.AddSingleton<LibreOfficeRunner>();
+builder.Services.AddSingleton<PdfHighQualityEnhancer>();
+builder.Services.AddScoped<BgRemoveService>();
 
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<VisitorTrackingFilter>();
 });
 
-// 6. SESSION CONFIGURATION
+// 6. Session Configuration
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -112,23 +176,41 @@ builder.Services.AddSession(options =>
 
 var app = builder.Build();
 
-// ==========================================
-// 7. SAFE MIGRATION CHECK
-// ==========================================
+app.UseForwardedHeaders();
+
+// Normalize production host & HTTPS scheme so cookies and OAuth callbacks match
+if (!app.Environment.IsDevelopment())
+{
+    app.Use((context, next) =>
+    {
+        if (context.Request.Host.Host.EndsWith("allinoneimagetools.runasp.net", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Request.Scheme = "https";
+            context.Request.Host = new HostString("allinoneimagetools.runasp.net");
+        }
+        return next();
+    });
+}
+
+// 7. Safe Database Initialization
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     try
     {
-        // Attempt to connect and migrate
-        db.Database.Migrate();
+        if (useSqliteFallback)
+        {
+            db.Database.EnsureCreated();
+        }
+        else if (db.Database.GetPendingMigrations().Any())
+        {
+            db.Database.Migrate();
+        }
     }
     catch (Exception ex)
     {
-        // If it fails (e.g., No such host), print the error so the app doesn't crash silently
         Console.WriteLine("==================================================");
-        Console.WriteLine("DATABASE CONNECTION FAILED!");
-        Console.WriteLine("Check your appsettings.json Connection String.");
+        Console.WriteLine("DATABASE INITIALIZATION FAILED!");
         Console.WriteLine($"Error: {ex.Message}");
         Console.WriteLine("==================================================");
     }
@@ -140,11 +222,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 
-// 8. USE SESSION
 app.UseSession();
 
 app.UseAuthentication();
