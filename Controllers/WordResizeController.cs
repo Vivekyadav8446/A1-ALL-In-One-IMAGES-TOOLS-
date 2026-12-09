@@ -1,5 +1,4 @@
 ﻿using AllInOne.Services;
-using AllInOne.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AllInOne.Controllers;
@@ -7,57 +6,77 @@ namespace AllInOne.Controllers;
 public class WordResizeController : Controller
 {
     private readonly WordResizeService _wordResizeService;
-    private readonly FileStorageService _storage;
+    private readonly IWebHostEnvironment _env;
 
-    private static readonly string[] AllowedWordExt = { ".docx", ".doc" };
-    private const long MaxUploadBytes = 52_428_800; // 50 MB
-
-    public WordResizeController(WordResizeService wordResizeService, FileStorageService storage)
+    public WordResizeController(WordResizeService wordResizeService, IWebHostEnvironment env)
     {
         _wordResizeService = wordResizeService;
-        _storage = storage;
+        _env = env;
     }
 
     [HttpGet]
     public IActionResult Index() => View();
 
-    [HttpPost, ValidateAntiForgeryToken]
-    [RequestSizeLimit(MaxUploadBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
-    public async Task<IActionResult> Process(WordResizeRequest req)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(52_428_800)]
+    public async Task<IActionResult> Resize(
+        IFormFile? File,
+        int? TargetKb = null)
     {
-        var check = FileValidationService.Validate(req?.File, AllowedWordExt, MaxUploadBytes);
-        if (!check.IsValid)
-            return BadRequest(new { ok = false, message = check.ErrorMessage });
+        if (File is null || File.Length == 0)
+            return BadRequest(new { success = false, error = "Please select a valid Word document." });
 
-        _storage.CleanupExpiredFiles();
-        string fileId = Guid.NewGuid().ToString("N");
-        const string outExt = ".docx";
+        string ext = Path.GetExtension(File.FileName).ToLowerInvariant();
+        if (ext is not (".docx" or ".doc"))
+            return BadRequest(new { success = false, error = "Please upload a valid .doc or .docx file." });
 
         try
         {
-            byte[] resizedBytes;
-            await using (var stream = req!.File.OpenReadStream())
+            byte[] inputBytes;
+            using (var ms = new MemoryStream())
             {
-                int targetKb = req.TargetKb > 0 ? req.TargetKb : 500;
-                resizedBytes = _wordResizeService.ResizeToTargetKb(stream, targetKb);
+                await File.CopyToAsync(ms);
+                inputBytes = ms.ToArray();
             }
 
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), resizedBytes);
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), resizedBytes);
-
-            return Json(new
+            int clampedKb = Math.Clamp(TargetKb ?? 170, 10, 50_000);
+            byte[] outputBytes;
+            using (var stream = new MemoryStream(inputBytes))
             {
-                ok = true,
+                outputBytes = _wordResizeService.ResizeToTargetKb(stream, clampedKb);
+            }
+
+            string fileId = await SaveOutputAsync(outputBytes, ".docx");
+            string baseName = Path.GetFileNameWithoutExtension(File.FileName);
+            string downloadName = $"{baseName}_compressed.docx";
+
+            return Ok(new
+            {
+                success = true,
                 fileId,
-                extension = outExt,
-                sizeBytes = resizedBytes.LongLength,
-                highSizeBytes = resizedBytes.LongLength
+                fileName = downloadName,
+                originalSize = inputBytes.Length,
+                outputSize = outputBytes.Length,
+                normalSize = outputBytes.Length,
+                highSize = outputBytes.Length,
+                downloadUrl = Url.Action("Download", "Download", new { fileId, quality = "normal", name = downloadName })
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Word resize failed: " + ex.Message });
+            return BadRequest(new { success = false, error = ex.Message });
         }
+    }
+
+    private async Task<string> SaveOutputAsync(byte[] bytes, string ext)
+    {
+        string convertedDir = Path.Combine(_env.ContentRootPath, "App_Data", "converted");
+        Directory.CreateDirectory(convertedDir);
+
+        string fileId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_normal{ext}"), bytes);
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_high{ext}"), bytes);
+        return fileId;
     }
 }

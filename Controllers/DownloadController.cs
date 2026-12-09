@@ -6,7 +6,7 @@ namespace AllInOne.Controllers;
 
 public class DownloadController : Controller
 {
-    private static readonly string[] AllowedExt =
+    private static readonly HashSet<string> AllowedExt = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
         ".jpg", ".jpeg", ".png", ".webp", ".gif"
@@ -28,7 +28,7 @@ public class DownloadController : Controller
 
         var path = _storage.BuildOutputPath(fileId, "normal", safeExt);
         if (!System.IO.File.Exists(path))
-            return NotFound("File expired. Please convert your file again.");
+            return NotFound("File expired. Please convert or resize your file again.");
 
         return PhysicalFile(path, "application/octet-stream", Path.GetFileName(path));
     }
@@ -44,7 +44,6 @@ public class DownloadController : Controller
         if (!AllowedExt.Contains(safeExt))
             return BadRequest();
 
-        // Block automatic download right after login redirect; require explicit manual click on the tool page
         string referer = Request.Headers.Referer.ToString();
         bool cameFromAuthPage = !string.IsNullOrEmpty(referer) &&
             (referer.Contains("/Login", StringComparison.OrdinalIgnoreCase) ||
@@ -60,7 +59,7 @@ public class DownloadController : Controller
 
         var path = _storage.BuildOutputPath(fileId, "high", safeExt);
         if (!System.IO.File.Exists(path))
-            return NotFound("File expired. Please convert your file again.");
+            return NotFound("File expired. Please convert or resize your file again.");
 
         return PhysicalFile(path, "application/octet-stream", Path.GetFileName(path));
     }

@@ -16,7 +16,10 @@ public class WordResizeService
 
     public byte[] ResizeToTargetKb(Stream input, int targetKb)
     {
-        int targetBytes = Math.Max(10, targetKb) * 1024;
+        if (input is null) throw new ArgumentNullException(nameof(input));
+        if (input.CanSeek) input.Position = 0;
+
+        long targetBytes = Math.Max(10L, (long)targetKb) * 1024L;
         byte[] original;
         using (var mem = new MemoryStream())
         {
@@ -24,19 +27,22 @@ public class WordResizeService
             original = mem.ToArray();
         }
 
-        if (IsLegacyDoc(original) && _lo != null)
+        if (IsLegacyDoc(original) && _lo is not null)
         {
-            using var docStream = new MemoryStream(original);
-            original = _lo.ConvertFile(docStream, ".doc", "docx");
+            try
+            {
+                using var docStream = new MemoryStream(original);
+                original = _lo.ConvertFile(docStream, ".doc", "docx");
+            }
+            catch
+            {
+                // Keep original bytes if LibreOffice is unavailable
+            }
         }
 
-        // If original is smaller than requested target size (e.g., 200 KB -> 1 MB), pad archive cleanly
         if (original.Length <= targetBytes)
-        {
             return PadDocxToExactSize(original, targetBytes);
-        }
 
-        // Pass 1: Binary search JPEG quality at 100% dimensions
         int low = 15, high = 95;
         byte[] best = original;
 
@@ -59,7 +65,6 @@ public class WordResizeService
         if (best.Length <= targetBytes)
             return best;
 
-        // Pass 2: Progressively downscale large images with Lanczos3
         var downscaleSteps = new (int quality, double scale)[]
         {
             (60, 0.80),
@@ -83,10 +88,10 @@ public class WordResizeService
         return best;
     }
 
-    private static byte[] PadDocxToExactSize(byte[] docxBytes, int targetBytes)
+    private static byte[] PadDocxToExactSize(byte[] docxBytes, long targetBytes)
     {
-        int deficit = targetBytes - docxBytes.Length;
-        if (deficit <= 128) return docxBytes;
+        long deficit = targetBytes - docxBytes.Length;
+        if (deficit <= 140) return docxBytes;
 
         using var srcStream = new MemoryStream(docxBytes);
         using var outStream = new MemoryStream();
@@ -102,11 +107,10 @@ public class WordResizeService
                 entryIn.CopyTo(entryOut);
             }
 
-            // Store an unreferenced binary padding entry with NoCompression so archive expands to exact target size
             var padEntry = dstZip.CreateEntry("docProps/padding.bin", CompressionLevel.NoCompression);
             using var padOut = padEntry.Open();
-            byte[] zeros = new byte[Math.Max(0, deficit - 96)];
-            padOut.Write(zeros, 0, zeros.Length);
+            int padLen = (int)Math.Max(0, deficit - 130);
+            padOut.Write(new byte[padLen], 0, padLen);
         }
 
         return outStream.ToArray();
@@ -122,10 +126,6 @@ public class WordResizeService
         {
             foreach (var entry in srcZip.Entries)
             {
-                var dstEntry = dstZip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
-                using var entryIn = entry.Open();
-                using var entryOut = dstEntry.Open();
-
                 bool isEmbeddedImage =
                     entry.FullName.StartsWith("word/media/", StringComparison.OrdinalIgnoreCase) &&
                     (entry.FullName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
@@ -138,12 +138,15 @@ public class WordResizeService
                 {
                     try
                     {
-                        using var imgMem = new MemoryStream();
-                        entryIn.CopyTo(imgMem);
-                        byte[] rawImgBytes = imgMem.ToArray();
+                        byte[] rawImgBytes;
+                        using (var entryIn = entry.Open())
+                        using (var imgMem = new MemoryStream())
+                        {
+                            entryIn.CopyTo(imgMem);
+                            rawImgBytes = imgMem.ToArray();
+                        }
 
                         using var image = Image.Load(rawImgBytes);
-
                         if (scale < 1.0 && image.Width > 100 && image.Height > 100)
                         {
                             int newW = Math.Max(64, (int)Math.Round(image.Width * scale));
@@ -154,21 +157,22 @@ public class WordResizeService
                         using var reencoded = new MemoryStream();
                         image.SaveAsJpeg(reencoded, new JpegEncoder { Quality = jpegQuality });
 
-                        if (reencoded.Length < rawImgBytes.Length)
-                        {
-                            reencoded.Position = 0;
-                            reencoded.CopyTo(entryOut);
-                        }
-                        else
-                        {
-                            entryOut.Write(rawImgBytes, 0, rawImgBytes.Length);
-                        }
+                        byte[] chosenBytes = reencoded.Length < rawImgBytes.Length ? reencoded.ToArray() : rawImgBytes;
+                        var dstImgEntry = dstZip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
+                        using var dstImgOut = dstImgEntry.Open();
+                        dstImgOut.Write(chosenBytes, 0, chosenBytes.Length);
                         continue;
                     }
-                    catch { }
+                    catch
+                    {
+                        // Keep original entry if image cannot be decoded
+                    }
                 }
 
-                entryIn.CopyTo(entryOut);
+                var dstEntry = dstZip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
+                using var entryInDefault = entry.Open();
+                using var entryOutDefault = dstEntry.Open();
+                entryInDefault.CopyTo(entryOutDefault);
             }
         }
 

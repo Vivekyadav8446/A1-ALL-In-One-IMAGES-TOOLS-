@@ -13,13 +13,18 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Ensure App_Data exists for converted outputs, DataProtection keys, and fallback SQLite storage
+// Ensure App_Data and required subfolders exist for converted outputs, uploads, keys & SQLite
 var appDataDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data");
+var convertedDir = Path.Combine(appDataDir, "converted");
+var uploadsDir = Path.Combine(appDataDir, "uploads");
+var keysDir = Path.Combine(appDataDir, "keys");
+
 Directory.CreateDirectory(appDataDir);
+Directory.CreateDirectory(convertedDir);
+Directory.CreateDirectory(uploadsDir);
+Directory.CreateDirectory(keysDir);
 
 // Persist OAuth state & cookie encryption keys across IIS worker recycles
-var keysDir = Path.Combine(appDataDir, "keys");
-Directory.CreateDirectory(keysDir);
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
     .SetApplicationName("AllInOne");
@@ -45,13 +50,19 @@ builder.Services.AddAntiforgery(options =>
 // Forwarded headers configuration for reverse-proxy / shared IIS hosting (runasp.net)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor |
+        ForwardedHeaders.XForwardedProto |
+        ForwardedHeaders.XForwardedHost;
     options.KnownNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
 // 1. Database Connection (PostgreSQL if configured for production, otherwise SQLite in App_Data)
 var connStr = builder.Configuration.GetConnectionString("DefaultConnection");
+var sqlitePath = Path.Combine(appDataDir, "allinone.db");
+var sqliteConnStr = $"Data Source={sqlitePath}";
+
 bool useSqliteFallback = string.IsNullOrWhiteSpace(connStr) ||
                          (!builder.Environment.IsDevelopment() &&
                           (connStr.Contains("localhost", StringComparison.OrdinalIgnoreCase) ||
@@ -59,9 +70,8 @@ bool useSqliteFallback = string.IsNullOrWhiteSpace(connStr) ||
 
 if (useSqliteFallback)
 {
-    var sqlitePath = Path.Combine(appDataDir, "allinone.db");
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlite($"Data Source={sqlitePath}"));
+        options.UseSqlite(sqliteConnStr));
 }
 else
 {
@@ -142,7 +152,7 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
     });
 }
 
-// 5. Services
+// 5. Application Services
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<EmailService>();
@@ -192,7 +202,7 @@ if (!app.Environment.IsDevelopment())
     });
 }
 
-// 7. Safe Database Initialization
+// 7. Safe Database Initialization (with SQLite runtime fallback if PostgreSQL fails)
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -210,9 +220,19 @@ using (var scope = app.Services.CreateScope())
     catch (Exception ex)
     {
         Console.WriteLine("==================================================");
-        Console.WriteLine("DATABASE INITIALIZATION FAILED!");
+        Console.WriteLine("PRIMARY DATABASE INITIALIZATION FAILED — FALLING BACK TO SQLITE");
         Console.WriteLine($"Error: {ex.Message}");
         Console.WriteLine("==================================================");
+
+        try
+        {
+            db.Database.GetDbConnection().ConnectionString = sqliteConnStr;
+            db.Database.EnsureCreated();
+        }
+        catch (Exception fallbackEx)
+        {
+            Console.WriteLine($"SQLite fallback error: {fallbackEx.Message}");
+        }
     }
 }
 
@@ -222,6 +242,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 
@@ -230,6 +251,8 @@ app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.Run();

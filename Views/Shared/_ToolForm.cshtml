@@ -207,6 +207,20 @@
 
             if (!zone || !input || !form) return;
 
+            function isSuccessResponse(d) {
+                if (!d || typeof d !== 'object') return false;
+                if (d.success === false || d.ok === false) return false;
+                return Boolean(d.ok === true || d.success === true || d.fileId);
+            }
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
             function isFileAllowed(file) {
                 const acceptAttr = (form.dataset.accept || input.getAttribute('accept') || '').trim().toLowerCase();
                 if (!acceptAttr) return true;
@@ -335,10 +349,14 @@
                 originalTotalBytes = 0;
             }
 
-            const action = form.dataset.action;
+            const action = (form.dataset.action || '').trim();
 
             form.addEventListener('submit', async ev => {
                 ev.preventDefault();
+                if (!action) {
+                    renderError('Form action URL is missing.');
+                    return;
+                }
                 if (!input.files || !input.files.length) {
                     zone.classList.add('is-error');
                     setTimeout(() => zone.classList.remove('is-error'), 1200);
@@ -372,23 +390,28 @@
                     const contentType = res.headers.get('content-type') || '';
                     if (contentType.includes('application/json')) {
                         const data = await res.json();
-                        if (data && data.ok) {
-                            try {
-                                sessionStorage.setItem(storageKey, JSON.stringify({
-                                    data: data,
-                                    originalTotalBytes: originalTotalBytes,
-                                    savedAt: Date.now()
-                                }));
-                            } catch (_) { }
+                        if (!res.ok || !isSuccessResponse(data)) {
+                            renderError(data?.message || data?.error || `Server error (${res.status}) at ${action}`);
+                            return;
                         }
+                        try {
+                            sessionStorage.setItem(storageKey, JSON.stringify({
+                                data: data,
+                                originalTotalBytes: originalTotalBytes,
+                                savedAt: Date.now()
+                            }));
+                        } catch (_) { }
                         renderResult(data);
                     } else {
                         const rawText = await res.text();
+                        const snippet = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
                         const cleanMsg = res.status === 413
                             ? `Uploaded file exceeds the ${form.dataset.maxMb || 100} MB server limit.`
-                            : res.status === 400
-                                ? 'Request rejected (400). Please refresh the page and try again.'
-                                : `Server error (${res.status}): ${rawText.replace(/<[^>]*>/g, ' ').trim().slice(0, 220) || res.statusText}`;
+                            : res.status === 404
+                                ? `Endpoint not found (404) for "${action}". Check controller/action route.`
+                                : res.status === 400
+                                    ? `Request rejected (400). ${snippet || 'Please refresh the page and try again.'}`
+                                    : `Server error (${res.status}) on "${action}": ${snippet || res.statusText}`;
                         renderError(cleanMsg);
                     }
                 } catch (err) {
@@ -403,7 +426,7 @@
                 const savedRaw = sessionStorage.getItem(storageKey);
                 if (savedRaw) {
                     const parsed = JSON.parse(savedRaw);
-                    if (parsed && parsed.data && parsed.data.ok && (Date.now() - parsed.savedAt) < 30 * 60 * 1000) {
+                    if (parsed && parsed.data && isSuccessResponse(parsed.data) && (Date.now() - parsed.savedAt) < 30 * 60 * 1000) {
                         originalTotalBytes = parsed.originalTotalBytes || 0;
                         renderResult(parsed.data);
                     } else {
@@ -415,15 +438,18 @@
             function renderResult(d) {
                 const box = document.getElementById('result');
                 box.style.display = 'block';
-                if (!d.ok) return renderError(d.message || 'Processing failed.');
+                if (!isSuccessResponse(d)) {
+                    return renderError(d?.message || d?.error || 'Processing failed.');
+                }
 
                 if (typeof window.renderCustomResult === 'function') {
                     window.renderCustomResult(d, box);
                     return;
                 }
 
-                const newBytes = d.sizeBytes || 0;
-                const highBytes = d.highSizeBytes || (newBytes * 2);
+                const ext = d.extension || d.ext || '';
+                const newBytes = d.sizeBytes ?? d.outputSize ?? 0;
+                const highBytes = d.highSizeBytes ?? d.highSize ?? (newBytes * 2);
                 const showHighQuality = @(ViewBag.HideHighQuality == true ? "false" : "true");
 
                 let comparisonHtml = `
@@ -458,7 +484,7 @@
                 }
 
                 const highHref = isAuthenticated
-                    ? `/Download/High?fileId=${encodeURIComponent(d.fileId)}&ext=${encodeURIComponent(d.extension)}&returnToolUrl=${encodeURIComponent(currentToolUrl)}&manual=1`
+                    ? `/Download/High?fileId=${encodeURIComponent(d.fileId || '')}&ext=${encodeURIComponent(ext)}&returnToolUrl=${encodeURIComponent(currentToolUrl)}&manual=1`
                     : `/Account/Login?returnUrl=${encodeURIComponent(currentToolUrl)}`;
 
                 const highBtnHtml = showHighQuality
@@ -493,7 +519,7 @@
                         </div>
                         ${comparisonHtml}
                         <div class="dl-actions-grid">
-                            <a class="btn-dl-medium" href="/Download/Normal?fileId=${encodeURIComponent(d.fileId)}&ext=${encodeURIComponent(d.extension)}">
+                            <a class="btn-dl-medium" href="/Download/Normal?fileId=${encodeURIComponent(d.fileId || '')}&ext=${encodeURIComponent(ext)}">
                                 ${mediumLabel}
                             </a>
                             ${highBtnHtml}
@@ -505,7 +531,7 @@
             function renderError(msg) {
                 const box = document.getElementById('result');
                 box.style.display = 'block';
-                box.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
+                box.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(msg)}</div>`;
             }
         })();
     </script>

@@ -3,7 +3,7 @@
     ViewData["Title"] = "Word Resize";
     ViewBag.IconClass = "fas fa-file-contract";
     ViewBag.Subtitle = "Resize a <strong>.doc / .docx</strong> file to your chosen target size in KB or MB.";
-    ViewBag.FormAction = "/WordResize/Resize";
+    ViewBag.FormAction = Url.Action("Resize", "WordResize") ?? "/WordResize/Resize";
     ViewBag.InputName = "File";
     ViewBag.Accept = ".doc,.docx";
     ViewBag.Hint = ".doc or .docx files only";
@@ -16,12 +16,12 @@
 @section FormFields {
     <div class="form-row form-group">
         <div>
-            <label class="form-label" id="targetLabel">Target size (KB)</label>
+            <label class="form-label" id="targetLabel" for="targetVal">Target size (KB)</label>
             <input type="number" id="targetVal" step="any" min="10" max="50000" value="170" class="form-control" required />
             <input type="hidden" name="TargetKb" id="targetKbHidden" value="170" />
         </div>
         <div>
-            <label class="form-label">Size unit</label>
+            <label class="form-label" for="sizeUnit">Size unit</label>
             <select id="sizeUnit" class="form-select" onchange="onUnitChange()">
                 <option value="kb" selected>KB (Kilobytes)</option>
                 <option value="mb">MB (Megabytes)</option>

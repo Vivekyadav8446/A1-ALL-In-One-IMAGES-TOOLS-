@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-using PDFtoImage;
-using PdfSharpCore.Drawing;
+﻿using PDFtoImage;
 using PdfSharpCore.Pdf;
 using PdfSharpCore.Pdf.IO;
 using SkiaSharp;
@@ -11,8 +9,12 @@ public class PdfResizeService
 {
     public byte[] ResizeByPercent(Stream input, int scalePercent)
     {
-        if (scalePercent <= 0) scalePercent = 100;
-        double factor = scalePercent / 100.0;
+        if (input is null) throw new ArgumentNullException(nameof(input));
+        if (input.CanSeek) input.Position = 0;
+
+        int pct = scalePercent <= 0 ? 100 : scalePercent;
+        double factor = pct / 100.0;
+
         using var src = PdfReader.Open(input, PdfDocumentOpenMode.Import);
         using var outDoc = new PdfDocument();
 
@@ -22,7 +24,7 @@ public class PdfResizeService
             var newPage = outDoc.AddPage(srcPage);
             double w = srcPage.Width.Point * factor;
             double h = srcPage.Height.Point * factor;
-            var rect = new XRect(0, 0, w, h);
+            var rect = new PdfSharpCore.Drawing.XRect(0, 0, w, h);
             newPage.MediaBox = new PdfRectangle(rect);
             newPage.CropBox = new PdfRectangle(rect);
         }
@@ -32,8 +34,11 @@ public class PdfResizeService
         return ms.ToArray();
     }
 
-    public byte[] ResizeToTargetKb(Stream input, int targetKb)
+    public byte[] ResizeToTargetKb(Stream input, int targetKb, bool padIfSmaller = true)
     {
+        if (input is null) throw new ArgumentNullException(nameof(input));
+        if (input.CanSeek) input.Position = 0;
+
         byte[] original;
         using (var mem = new MemoryStream())
         {
@@ -41,65 +46,67 @@ public class PdfResizeService
             original = mem.ToArray();
         }
 
-        int targetBytes = Math.Max(10, targetKb) * 1024;
+        if (original.Length == 0)
+            throw new InvalidOperationException("Uploaded PDF is empty.");
 
-        // If user requested a larger size than original (e.g., 1 MB from a 300 KB PDF), pad cleanly with PDF comments
+        long targetBytes = Math.Max(10L, (long)targetKb) * 1024L;
+
+        // If original is already at or below target size, pad if requested (e.g., 1.71 MB -> 5.2 MB)
         if (original.Length <= targetBytes)
         {
-            return PadPdfToExactSize(original, targetBytes);
+            return padIfSmaller ? PadPdfCommentToTarget(original, targetBytes) : original;
         }
+
+        // Calculate starting DPI and JPEG quality directly from targetKb vs original size
+        double ratio = Math.Clamp((double)targetBytes / original.Length, 0.04, 0.90);
+        int startDpi = Math.Clamp((int)Math.Round(40 + ratio * 100), 36, 130);
+        int startQuality = Math.Clamp((int)Math.Round(10 + ratio * 70), 8, 80);
+
+        (int Dpi, int Quality)[] attempts =
+        [
+            (startDpi, startQuality),
+            (Math.Max(36, startDpi - 16), Math.Max(8, startQuality - 16)),
+            (Math.Max(36, startDpi - 30), Math.Max(8, startQuality - 28)),
+            (36, 8)
+        ];
 
         byte[] best = original;
+        Exception? lastEx = null;
+        int successCount = 0;
 
-        // Step 1: Try Ghostscript lossless-text compression presets if installed
-        try
+        foreach (var (dpi, quality) in attempts)
         {
-            foreach (var preset in new[] { "/printer", "/ebook", "/screen" })
+            try
             {
-                byte[] candidate = RunGhostscript(original, preset);
-                if (candidate.Length > 0 && candidate.Length < best.Length)
-                    best = candidate;
+                byte[] candidate = RebuildPdfWithQuality(original, dpi, quality);
+                if (candidate.Length > 0)
+                {
+                    successCount++;
+                    if (candidate.Length < best.Length)
+                        best = candidate;
 
-                if (best.Length <= targetBytes)
-                    return best;
+                    if (candidate.Length <= targetBytes)
+                        return candidate;
+                }
+            }
+            catch (Exception ex)
+            {
+                lastEx = ex;
             }
         }
-        catch
-        {
-            // Ghostscript not installed; fall through to built-in pure C# compression
-        }
 
-        // Step 2: Built-in SkiaSharp PDF rebuilder (avoids PdfSharpCore + ImageSharp v3 conflict)
-        var levels = new (int dpi, int quality)[]
-        {
-            (150, 75),
-            (130, 60),
-            (110, 48),
-            (96, 38),
-            (80, 28),
-            (72, 20),
-            (60, 14)
-        };
-
-        foreach (var (dpi, quality) in levels)
-        {
-            byte[] candidate = RebuildPdfWithQuality(original, dpi, quality);
-            if (candidate.Length > 0 && candidate.Length < best.Length)
-                best = candidate;
-
-            if (best.Length <= targetBytes)
-                return best;
-        }
+        if (successCount == 0 && lastEx is not null)
+            throw new InvalidOperationException($"PDF compression failed: {lastEx.Message}", lastEx);
 
         return best;
     }
 
     private static byte[] RebuildPdfWithQuality(byte[] pdfBytes, int dpi, int jpegQuality)
     {
-        int pageCount = Conversion.GetPageCount(pdfBytes);
         using var outMs = new MemoryStream();
         using var pdfDoc = SKDocument.CreatePdf(outMs);
 
+        int pageCount = Conversion.GetPageCount(pdfBytes);
         for (int i = 0; i < pageCount; i++)
         {
             using var bitmap = Conversion.ToImage(pdfBytes, page: i, options: new RenderOptions(Dpi: dpi));
@@ -119,63 +126,38 @@ public class PdfResizeService
         return outMs.ToArray();
     }
 
-    private static byte[] PadPdfToExactSize(byte[] pdfBytes, int targetBytes)
+    private static byte[] PadPdfCommentToTarget(byte[] pdfBytes, long targetBytes)
     {
-        if (pdfBytes.Length >= targetBytes) return pdfBytes;
-        int extra = targetBytes - pdfBytes.Length;
-        using var ms = new MemoryStream(targetBytes);
+        if (pdfBytes.Length >= targetBytes)
+            return pdfBytes;
+
+        long deficit = targetBytes - pdfBytes.Length;
+        if (deficit <= 0)
+            return pdfBytes;
+
+        using var ms = new MemoryStream((int)Math.Min(targetBytes, int.MaxValue));
         ms.Write(pdfBytes, 0, pdfBytes.Length);
-        ms.WriteByte((byte)'\n');
-        ms.WriteByte((byte)'%');
-        for (int i = 2; i < extra; i++)
-            ms.WriteByte((byte)'0');
-        return ms.ToArray();
-    }
 
-    private static byte[] RunGhostscript(byte[] pdfBytes, string pdfSettingsPreset)
-    {
-        string tempDir = Path.Combine(Path.GetTempPath(), "AllInOne_GS_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-
-        try
+        if (deficit >= 2)
         {
-            string inPdf = Path.Combine(tempDir, "in.pdf");
-            string outPdf = Path.Combine(tempDir, "out.pdf");
-            File.WriteAllBytes(inPdf, pdfBytes);
+            ms.WriteByte((byte)'\n');
+            ms.WriteByte((byte)'%');
+            long padBytes = deficit - 2;
+            byte[] buffer = new byte[Math.Min(padBytes, 65536)];
+            Array.Fill(buffer, (byte)'0');
 
-            string gsExe = ResolveGhostscriptPath();
-            var psi = new ProcessStartInfo
+            while (padBytes > 0)
             {
-                FileName = gsExe,
-                Arguments = $"-sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS={pdfSettingsPreset} -dNOPAUSE -dQUIET -dBATCH -sOutputFile=\"{outPdf}\" \"{inPdf}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var proc = Process.Start(psi)
-                ?? throw new InvalidOperationException("Ghostscript is not installed.");
-            proc.WaitForExit(45000);
-
-            return File.Exists(outPdf) ? File.ReadAllBytes(outPdf) : pdfBytes;
+                int chunk = (int)Math.Min(padBytes, buffer.Length);
+                ms.Write(buffer, 0, chunk);
+                padBytes -= chunk;
+            }
         }
-        finally
+        else
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            ms.WriteByte((byte)'\n');
         }
-    }
 
-    private static string ResolveGhostscriptPath()
-    {
-        if (!OperatingSystem.IsWindows()) return "gs";
-
-        string gsRoot = @"C:\Program Files\gs";
-        if (Directory.Exists(gsRoot))
-        {
-            var exe = Directory.GetFiles(gsRoot, "gswin64c.exe", SearchOption.AllDirectories)
-                .OrderByDescending(p => p)
-                .FirstOrDefault();
-            if (exe != null) return exe;
-        }
-        return "gswin64c.exe";
+        return ms.ToArray();
     }
 }

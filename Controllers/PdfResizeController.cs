@@ -1,5 +1,4 @@
 ﻿using AllInOne.Services;
-using AllInOne.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AllInOne.Controllers;
@@ -7,63 +6,88 @@ namespace AllInOne.Controllers;
 public class PdfResizeController : Controller
 {
     private readonly PdfResizeService _pdfResizeService;
-    private readonly FileStorageService _storage;
+    private readonly IWebHostEnvironment _env;
 
-    private static readonly string[] AllowedPdfExt = { ".pdf" };
-    private const long MaxUploadBytes = 104_857_600; // 100 MB
-
-    public PdfResizeController(PdfResizeService pdfResizeService, FileStorageService storage)
+    public PdfResizeController(PdfResizeService pdfResizeService, IWebHostEnvironment env)
     {
         _pdfResizeService = pdfResizeService;
-        _storage = storage;
+        _env = env;
     }
 
     [HttpGet]
     public IActionResult Index() => View();
 
-    [HttpPost, ValidateAntiForgeryToken]
-    [RequestSizeLimit(MaxUploadBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
-    public async Task<IActionResult> Process(PdfResizeRequest req)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(52_428_800)]
+    public async Task<IActionResult> Resize(
+        IFormFile? File,
+        int? TargetKb = null,
+        int? ScalePercent = null)
     {
-        var check = FileValidationService.Validate(req?.File, AllowedPdfExt, MaxUploadBytes);
-        if (!check.IsValid)
-            return BadRequest(new { ok = false, message = check.ErrorMessage });
+        if (File is null || File.Length == 0)
+            return BadRequest(new { ok = false, success = false, error = "Please select a valid PDF file." });
 
-        _storage.CleanupExpiredFiles();
-        string fileId = Guid.NewGuid().ToString("N");
-        const string outExt = ".pdf";
+        if (!string.Equals(Path.GetExtension(File.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { ok = false, success = false, error = "Only .pdf files are supported." });
 
         try
         {
-            byte[] resizedBytes;
-            await using (var stream = req!.File.OpenReadStream())
+            byte[] inputBytes;
+            using (var ms = new MemoryStream())
             {
-                if (req.TargetKb.HasValue && req.TargetKb.Value > 0)
+                await File.CopyToAsync(ms);
+                inputBytes = ms.ToArray();
+            }
+
+            byte[] outputBytes;
+            using (var stream = new MemoryStream(inputBytes))
+            {
+                if (TargetKb.HasValue)
                 {
-                    resizedBytes = _pdfResizeService.ResizeToTargetKb(stream, req.TargetKb.Value);
+                    int clampedKb = Math.Clamp(TargetKb.Value, 10, 50_000);
+                    outputBytes = _pdfResizeService.ResizeToTargetKb(stream, clampedKb, padIfSmaller: true);
                 }
                 else
                 {
-                    resizedBytes = _pdfResizeService.ResizeByPercent(stream, req.ScalePercent ?? 100);
+                    int pct = Math.Clamp(ScalePercent ?? 100, 10, 200);
+                    outputBytes = _pdfResizeService.ResizeByPercent(stream, pct);
                 }
             }
 
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), resizedBytes);
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), resizedBytes);
+            string fileId = await SaveOutputAsync(outputBytes, ".pdf");
+            string baseName = Path.GetFileNameWithoutExtension(File.FileName);
+            string downloadName = $"{baseName}_compressed.pdf";
 
-            return Json(new
+            return Ok(new
             {
                 ok = true,
+                success = true,
                 fileId,
-                extension = outExt,
-                sizeBytes = resizedBytes.LongLength,
-                highSizeBytes = resizedBytes.LongLength
+                extension = ".pdf",
+                ext = ".pdf",
+                fileName = downloadName,
+                originalSize = inputBytes.Length,
+                sizeBytes = outputBytes.Length,
+                outputSize = outputBytes.Length,
+                highSizeBytes = outputBytes.Length,
+                downloadUrl = Url.Action("Download", "Download", new { fileId, quality = "normal", name = downloadName })
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "PDF resize failed: " + ex.Message });
+            return BadRequest(new { ok = false, success = false, error = ex.Message });
         }
+    }
+
+    private async Task<string> SaveOutputAsync(byte[] bytes, string ext)
+    {
+        string convertedDir = Path.Combine(_env.ContentRootPath, "App_Data", "converted");
+        Directory.CreateDirectory(convertedDir);
+
+        string fileId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_normal{ext}"), bytes);
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_high{ext}"), bytes);
+        return fileId;
     }
 }

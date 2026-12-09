@@ -1,70 +1,92 @@
 ﻿using AllInOne.Services;
-using AllInOne.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using SixLabors.ImageSharp;
 
 namespace AllInOne.Controllers;
 
 public class ImageResizeController : Controller
 {
-    private readonly ImageResizeService _resizeService;
-    private readonly FileStorageService _storage;
+    private readonly ImageResizeService _imageResizeService;
+    private readonly IWebHostEnvironment _env;
 
-    private static readonly string[] AllowedImageExt = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
-    private const long MaxUploadBytes = 52_428_800; // 50 MB
-
-    public ImageResizeController(ImageResizeService resizeService, FileStorageService storage)
+    public ImageResizeController(ImageResizeService imageResizeService, IWebHostEnvironment env)
     {
-        _resizeService = resizeService;
-        _storage = storage;
+        _imageResizeService = imageResizeService;
+        _env = env;
     }
 
     [HttpGet]
     public IActionResult Index() => View();
 
-    [HttpPost, ValidateAntiForgeryToken]
-    [RequestSizeLimit(MaxUploadBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
-    public async Task<IActionResult> Process(ImageResizeRequest req)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(52_428_800)]
+    public async Task<IActionResult> Resize(
+        IFormFile? File,
+        int? TargetKb = null,
+        int? Width = null,
+        int? Height = null,
+        bool KeepAspect = true)
     {
-        var check = FileValidationService.Validate(req?.File, AllowedImageExt, MaxUploadBytes);
-        if (!check.IsValid)
-            return BadRequest(new { ok = false, message = check.ErrorMessage });
+        if (File is null || File.Length == 0)
+            return BadRequest(new { success = false, error = "Please select a valid image file." });
 
-        _storage.CleanupExpiredFiles();
-        string fileId = Guid.NewGuid().ToString("N");
-        string outExt = check.Extension;
+        string ext = Path.GetExtension(File.FileName).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+        if (ext == ".jpeg") ext = ".jpg";
 
         try
         {
-            byte[] resizedBytes;
-            await using (var stream = req!.File.OpenReadStream())
+            byte[] inputBytes;
+            using (var ms = new MemoryStream())
             {
-                if (req.TargetKb.HasValue && req.TargetKb.Value > 0)
-                {
-                    outExt = ".jpg";
-                    resizedBytes = _resizeService.ResizeToTargetKb(stream, outExt, req.TargetKb.Value);
-                }
-                else
-                {
-                    resizedBytes = _resizeService.Resize(stream, outExt, req.Width, req.Height, req.KeepAspect);
-                }
+                await File.CopyToAsync(ms);
+                inputBytes = ms.ToArray();
             }
 
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "normal", outExt), resizedBytes);
-            await System.IO.File.WriteAllBytesAsync(_storage.BuildOutputPath(fileId, "high", outExt), resizedBytes);
-
-            return Json(new
+            byte[] outputBytes;
+            if (TargetKb.HasValue)
             {
-                ok = true,
+                int clampedKb = Math.Clamp(TargetKb.Value, 5, 50_000);
+                using var stream = new MemoryStream(inputBytes);
+                outputBytes = _imageResizeService.ResizeToTargetKb(stream, ext, clampedKb);
+            }
+            else
+            {
+                using var stream = new MemoryStream(inputBytes);
+                outputBytes = _imageResizeService.Resize(stream, ext, Width, Height, KeepAspect);
+            }
+
+            string fileId = await SaveOutputAsync(outputBytes, ext);
+            string baseName = Path.GetFileNameWithoutExtension(File.FileName);
+            string downloadName = $"{baseName}_resized{ext}";
+
+            return Ok(new
+            {
+                success = true,
                 fileId,
-                extension = outExt,
-                sizeBytes = resizedBytes.LongLength,
-                highSizeBytes = resizedBytes.LongLength
+                fileName = downloadName,
+                originalSize = inputBytes.Length,
+                outputSize = outputBytes.Length,
+                normalSize = outputBytes.Length,
+                highSize = outputBytes.Length,
+                downloadUrl = Url.Action("Download", "Download", new { fileId, quality = "normal", name = downloadName })
             });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { ok = false, message = "Image resize failed: " + ex.Message });
+            return BadRequest(new { success = false, error = ex.Message });
         }
+    }
+
+    private async Task<string> SaveOutputAsync(byte[] bytes, string ext)
+    {
+        string convertedDir = Path.Combine(_env.ContentRootPath, "App_Data", "converted");
+        Directory.CreateDirectory(convertedDir);
+
+        string fileId = Guid.NewGuid().ToString("N");
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_normal{ext}"), bytes);
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(convertedDir, $"{fileId}_high{ext}"), bytes);
+        return fileId;
     }
 }
