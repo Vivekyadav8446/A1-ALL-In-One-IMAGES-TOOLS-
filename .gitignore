@@ -8,3 +8,5 @@ App_Data/keys/
 *.db-shm
 *.db-wal
 appsettings.Production.json
+
+appsettings.json
